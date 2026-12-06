@@ -219,9 +219,12 @@ their own executable, which is already running (`Elevation.ShellStart` in Core,
 decides. Four self-tests cover the "own program" test and a real shell launch of a second copy.
 
 Verified after the fix: started normally, the installer raised the Windows prompt within 1 second,
-and the app's Restart as administrator button raised it within 0.7 seconds. Both prompts were left
+and the app's Restart as administrator button raised it within 0.7 seconds. Both prompts were first left
 unanswered and timed out, after which the installer reported the refusal and the app carried on.
-Not yet verified: answering Yes from either of them.
+The installer was then run normally again and the prompt answered Yes: it finished in 4 seconds and
+the files in Program Files are byte-identical to the fixed build, whose 132 self-tests also pass
+when run from the installed copy. Not yet verified: answering Yes after the app's Restart as
+administrator button.
 
 ### 2.5 Modules
 
