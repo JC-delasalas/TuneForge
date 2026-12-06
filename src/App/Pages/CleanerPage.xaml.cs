@@ -187,6 +187,12 @@ namespace TuneForge.App.Pages
             string msg = "This permanently removes " + Fmt.Bytes(bytes) + " from " + chosen.Count + (chosen.Count == 1 ? " category" : " categories") +
                          ". These are caches and temporary files that get recreated when needed. Files in use are skipped.";
             if (recycle) msg += "\n\nThe Recycle Bin is included: everything in it will be gone for good.";
+            if (Settings.LoadFailed)
+            {
+                await Ui.Shell.Inform("Settings could not be read", "The settings file is damaged, so TuneForge cannot tell which locations you asked it never to clean. Nothing will be cleaned until you open Settings and reset them.");
+                Ui.Shell.Navigate("settings");
+                return;
+            }
             if (!await Ui.Shell.Confirm("Clean " + Fmt.Bytes(bytes) + "?", msg, "Clean", recycle)) return;
 
             _cleaning = true;

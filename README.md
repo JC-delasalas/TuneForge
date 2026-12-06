@@ -34,12 +34,14 @@ driver installs, all-users startup entries) offer to restart the app as administ
 |---|---|
 | Dashboard | Health score from real checks, reclaimable space, startup count, pending updates, live CPU and memory. Read-only. |
 | Cleaner | Temp files, Windows Update and Delivery Optimization caches, error reports, crash dumps, browser caches (never cookies, history or passwords), app caches, shader caches, developer caches (npm, pnpm, Yarn, pip, NuGet), Recycle Bin. You review sizes first. |
+| Large files | Lists your biggest personal files (downloads, disk images, recordings). Windows, programs and app data are never listed. Removal is per file, confirmed, and goes to the Recycle Bin. |
 | Health check | Disk space, SMART drive health, memory, uptime, pending restart, Windows Update recency, antivirus, firewall, battery wear, problem devices, crash history, System Restore. Plus DISM and SFC integrity checks and repair. |
 | Startup apps | Registry Run entries, Startup folders, Store-app startup tasks and logon scheduled tasks. Disables them the way Task Manager does; never deletes. |
-| Uninstaller | Runs the app's own uninstaller, then finds leftover folders and registry keys with a confidence rating. Files go to the Recycle Bin; registry keys are backed up to a `.reg` file first. |
+| Uninstaller | Runs the app's own uninstaller (tick several to uninstall them one after another), then finds leftover folders and registry keys with a confidence rating. Files go to the Recycle Bin; registry keys are backed up to a `.reg` file first. |
 | Drivers | Installed driver inventory, problem devices, driver updates **from Windows Update only**, restore point before install, full driver backup, links to the official MSI / NVIDIA / Intel tools. |
 | Software updates | Lists and installs app updates through winget. |
 | Tools | Restore point, Windows component cleanup, drive optimize, DNS flush, power plan, optional weekly cleanup, Windows tool shortcuts, activity history. |
+| Settings | A never-clean list of folders and files, and how old a temp file must be (one day minimum). Settings can only make cleaning more careful. |
 
 Everything the app changes is recorded under Tools > Activity history
 (`%LocalAppData%\TuneForge\history.log`). Registry backups are in `%LocalAppData%\TuneForge\Backups`.
@@ -95,3 +97,10 @@ src\App     WPF interface
 src\Cli     diagnostics and self-tests
 src\Setup   installer and uninstaller
 ```
+
+## Administrator walkthrough
+
+`tools\admin-walkthrough.ps1` exercises the features that need administrator rights, once, and prints
+a report (also saved to `build\admin-report.txt`). Windows asks for permission first. It requests one
+restore point; everything else is read-only or uses throw-away files and registry values that the
+test creates and removes. It does not clean real files or install drivers.

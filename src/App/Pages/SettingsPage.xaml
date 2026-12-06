@@ -7,6 +7,18 @@
             <TextBlock Style="{StaticResource Dim}" FontSize="13" Margin="0,4,0,0"
                        Text="Settings can only make TuneForge more careful. Nothing here can add a new place to clean."/>
 
+            <!-- Shown when settings are read-only (administrator mode) or the file is damaged -->
+            <Border x:Name="Notice" Style="{StaticResource CardBox}" Margin="0,16,0,0" Padding="18,13" BorderBrush="{StaticResource Warn}" Visibility="Collapsed">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock x:Name="NoticeText" Style="{StaticResource Body}" VerticalAlignment="Center"/>
+                    <Button x:Name="ResetButton" Grid.Column="1" Style="{StaticResource Btn}" Content="Reset settings" Margin="14,0,0,0" Visibility="Collapsed" Click="OnResetClick"/>
+                </Grid>
+            </Border>
+
             <!-- Exclusions -->
             <Border Style="{StaticResource CardBox}" Margin="0,16,0,0">
                 <StackPanel>

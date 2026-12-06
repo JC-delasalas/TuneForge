@@ -18,11 +18,37 @@ namespace TuneForge.App.Pages
             if (age >= 720) Age720.IsChecked = true; else if (age >= 168) Age168.IsChecked = true; else if (age >= 72) Age72.IsChecked = true; else Age24.IsChecked = true;
             AboutText.Text = AppInfo.Name + " " + AppInfo.Version + "\n" +
                              "Built only on components that ship with Windows. No telemetry, no account, no background service.\n" +
-                             "Settings, history and registry backups are stored in " + AppPaths.DataDir;
+                             "Settings, history and registry backups are stored in " + AppPaths.UserDataDir +
+                             (Elevation.IsElevated ? "\nWhile running as administrator, history and backups go to an administrator-only folder in ProgramData\\TuneForge." : "");
             _loaded = true;
         }
 
-        public void OnShown() { RefreshList(); }
+        public void OnShown() { RefreshList(); UpdateNotice(); }
+
+        void UpdateNotice()
+        {
+            if (Settings.LoadFailed)
+            {
+                NoticeText.Text = "The settings file is damaged and could not be read. Until you reset it, TuneForge will not clean anything, because it cannot tell which locations you excluded. A copy of the damaged file is kept.";
+                ResetButton.Visibility = Settings.CanChange ? Visibility.Visible : Visibility.Collapsed;
+                Notice.Visibility = Visibility.Visible;
+            }
+            else if (!Settings.CanChange)
+            {
+                NoticeText.Text = Settings.ReadOnlyMessage + " Your existing settings still apply.";
+                ResetButton.Visibility = Visibility.Collapsed;
+                Notice.Visibility = Visibility.Visible;
+            }
+            else Notice.Visibility = Visibility.Collapsed;
+        }
+
+        async void OnResetClick(object sender, RoutedEventArgs e)
+        {
+            if (!await Ui.Shell.Confirm("Reset settings?", "Your never-clean list and temp-file age go back to the defaults. Add your exclusions again afterwards.", "Reset", true)) return;
+            Settings.ResetToDefaults();
+            RefreshList();
+            UpdateNotice();
+        }
 
         void RefreshList()
         {
@@ -61,6 +87,7 @@ namespace TuneForge.App.Pages
         {
             string path = ((Button)sender).Tag as string;
             if (path == null) return;
+            if (!Settings.CanChange) { Ui.Shell.ShowToast(Settings.ReadOnlyMessage); return; }
             Settings.RemoveExclusion(path);
             RefreshList();
         }
@@ -69,6 +96,7 @@ namespace TuneForge.App.Pages
         {
             if (!_loaded) return;
             int hours;
+            if (!Settings.CanChange || Settings.LoadFailed) { Ui.Shell.ShowToast(Settings.LoadFailed ? "Reset the settings first." : Settings.ReadOnlyMessage); return; }
             if (int.TryParse(Convert.ToString(((RadioButton)sender).Tag), out hours))
             {
                 Settings.TempMinAgeHours = hours;
@@ -76,7 +104,11 @@ namespace TuneForge.App.Pages
             }
         }
 
-        void OnOpenDataClick(object sender, RoutedEventArgs e) { ProcessRunner.ShellOpen(AppPaths.DataDir, null); }
-        void OnOpenBackupsClick(object sender, RoutedEventArgs e) { ProcessRunner.ShellOpen(AppPaths.BackupDir, null); }
+        void OnOpenDataClick(object sender, RoutedEventArgs e) { ProcessRunner.ShellOpen(AppPaths.UserDataDir, null); }
+        void OnOpenBackupsClick(object sender, RoutedEventArgs e)
+        {
+            try { ProcessRunner.ShellOpen(AppPaths.BackupDir, null); }
+            catch (Exception ex) { Ui.Shell.ShowToast(ex.Message); }
+        }
     }
 }

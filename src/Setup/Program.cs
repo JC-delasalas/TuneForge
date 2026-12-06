@@ -51,7 +51,7 @@ namespace TuneForge.Setup
             catch (Exception ex)
             {
                 if (!o.Silent) MessageBox.Show(ex.Message, "TuneForge Setup", MessageBoxButton.OK, MessageBoxImage.Error);
-                else { try { System.IO.File.WriteAllText(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "TuneForgeSetup-error.txt"), ex.ToString()); } catch { } }
+                else if (!Installer.IsElevated) { try { System.IO.File.WriteAllText(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "TuneForgeSetup-error.txt"), ex.ToString()); } catch { } }
                 return 1;
             }
         }

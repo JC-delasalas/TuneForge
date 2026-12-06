@@ -217,27 +217,31 @@ namespace TuneForge.Setup
             if (!looksRight) throw new InvalidOperationException("That folder does not contain TuneForge: " + dir);
             string self = SelfPath;
 
+            // Only things that belong to THIS install are removed: a per-user copy, a second install, or a
+            // development build may have its own shortcut and schedule, and those must survive.
             status("Removing the weekly cleanup schedule…");
             try
             {
-                ProcessStartInfo psi = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "schtasks.exe"), "/Delete /F /TN \"" + TaskName + "\"");
-                psi.UseShellExecute = false; psi.CreateNoWindow = true;
-                using (Process p = Process.Start(psi)) p.WaitForExit(15000);
+                string schtasks = Path.Combine(Environment.SystemDirectory, "schtasks.exe");
+                if (RunCaptured(schtasks, "/Query /TN \"" + TaskName + "\" /FO LIST /V").IndexOf(Path.Combine(dir, "TuneForge.exe"), StringComparison.OrdinalIgnoreCase) >= 0)
+                    RunCaptured(schtasks, "/Delete /F /TN \"" + TaskName + "\"");
             }
             catch { }
 
             status("Removing shortcuts…");
-            foreach (Environment.SpecialFolder f in new Environment.SpecialFolder[] {
-                Environment.SpecialFolder.Programs, Environment.SpecialFolder.CommonPrograms,
-                Environment.SpecialFolder.DesktopDirectory, Environment.SpecialFolder.CommonDesktopDirectory })
+            Environment.SpecialFolder[] folders = o.CurrentUser
+                ? new Environment.SpecialFolder[] { Environment.SpecialFolder.Programs, Environment.SpecialFolder.DesktopDirectory }
+                : new Environment.SpecialFolder[] { Environment.SpecialFolder.CommonPrograms, Environment.SpecialFolder.CommonDesktopDirectory };
+            foreach (Environment.SpecialFolder f in folders)
             {
                 try
                 {
                     string lnk = Path.Combine(Environment.GetFolderPath(f), AppName + ".lnk");
-                    if (File.Exists(lnk)) File.Delete(lnk);
+                    if (File.Exists(lnk) && ShortcutPointsInto(lnk, dir)) File.Delete(lnk);
                 }
                 catch { }
             }
+
 
             status("Removing files…");
             foreach (string name in PayloadFiles)
@@ -258,6 +262,31 @@ namespace TuneForge.Setup
             return dir;
         }
 
+        static string RunCaptured(string exe, string args)
+        {
+            ProcessStartInfo psi = new ProcessStartInfo(exe, args);
+            psi.UseShellExecute = false; psi.CreateNoWindow = true; psi.RedirectStandardOutput = true; psi.RedirectStandardError = true;
+            using (Process p = Process.Start(psi))
+            {
+                string output = p.StandardOutput.ReadToEnd();
+                p.WaitForExit(15000);
+                return output ?? "";
+            }
+        }
+
+        static bool ShortcutPointsInto(string lnk, string dir)
+        {
+            try
+            {
+                Type t = Type.GetTypeFromProgID("WScript.Shell");
+                if (t == null) return false;
+                dynamic shell = Activator.CreateInstance(t);
+                string target = shell.CreateShortcut(lnk).TargetPath;
+                return !string.IsNullOrEmpty(target) && target.StartsWith(dir + "\\", StringComparison.OrdinalIgnoreCase);
+            }
+            catch { return false; }
+        }
+
         /// <summary>
         /// Last step, called just before the uninstaller exits: asks Windows' own cmd.exe (in
         /// System32) to delete Uninstall.exe and the empty install folder a moment later.
@@ -271,7 +300,7 @@ namespace TuneForge.Setup
                 if (string.IsNullOrEmpty(dir) || !self.StartsWith(dir + "\\", StringComparison.OrdinalIgnoreCase)) return; // run from elsewhere: nothing left to do
                 if (self.IndexOf('"') >= 0 || dir.IndexOf('"') >= 0 || self.IndexOf('%') >= 0) return;
                 ProcessStartInfo psi = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"),
-                    "/c ping -n 3 127.0.0.1 >nul & del /f /q \"" + self + "\" & rmdir \"" + dir + "\"");
+                    "/d /c ping -n 3 127.0.0.1 >nul & del /f /q \"" + self + "\" & rmdir \"" + dir + "\"");
                 psi.UseShellExecute = false; psi.CreateNoWindow = true;
                 psi.WorkingDirectory = Environment.SystemDirectory; // not the folder being removed
                 Process.Start(psi);

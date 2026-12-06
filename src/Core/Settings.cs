@@ -28,7 +28,22 @@ namespace TuneForge.Core
         /// <summary>Set by the self-tests so they never touch the real settings file.</summary>
         public static string FileOverride;
 
-        static string FilePath { get { return FileOverride ?? Path.Combine(AppPaths.DataDir, "settings.json"); } }
+        static string FilePath { get { return FileOverride ?? Path.Combine(AppPaths.UserDataDir, "settings.json"); } }
+
+        /// <summary>
+        /// Settings are read-only while the app runs as administrator: an elevated process never writes
+        /// into the per-user folder. Change them in standard mode.
+        /// </summary>
+        public static bool CanChange { get { return FileOverride != null || !Elevation.IsElevated; } }
+
+        public const string ReadOnlyMessage = "Settings can be changed in standard mode only. Close TuneForge and start it normally (not as administrator).";
+
+        /// <summary>
+        /// True when a settings file exists but could not be read. The exclusion list is then unknown, so
+        /// the cleaner refuses to delete anything until the user resets the settings.
+        /// </summary>
+        public static bool LoadFailed { get { Load(); return _loadFailed; } }
+        static bool _loadFailed;
 
         static void Load()
         {
@@ -37,13 +52,16 @@ namespace TuneForge.Core
             {
                 if (_loaded) return;
                 _excluded = new List<string>();
+                _loadFailed = false;
                 try
                 {
-                    if (File.Exists(FilePath))
+                    if (File.Exists(FilePath) && Elevation.IsElevated && FileOverride == null && !SafePath.ResolvesToItself(FilePath)) _loadFailed = true; // elevated and reached through a link: do not trust it
+                    else if (File.Exists(FilePath))
                     {
                         JavaScriptSerializer js = new JavaScriptSerializer();
                         Dictionary<string, object> d = js.DeserializeObject(File.ReadAllText(FilePath, Encoding.UTF8)) as Dictionary<string, object>;
-                        if (d != null)
+                        if (d == null) _loadFailed = true;
+                        else
                         {
                             object v;
                             if (d.TryGetValue("excludedPaths", out v) && v is IEnumerable && !(v is string))
@@ -57,7 +75,7 @@ namespace TuneForge.Core
                         }
                     }
                 }
-                catch { } // an unreadable settings file means defaults, which are the safe values
+                catch { _loadFailed = true; } // unreadable: the exclusion list is unknown, so cleaning is blocked until reset
                 _loaded = true;
             }
         }
@@ -79,13 +97,35 @@ namespace TuneForge.Core
                 d["excludedPaths"] = _excluded.ToArray();
                 d["tempMinAgeHours"] = _tempAge;
                 d["largeFileMinMb"] = _largeFileMinMb;
-                File.WriteAllText(FilePath, new JavaScriptSerializer().Serialize(d), Encoding.UTF8);
+                if (!CanChange) return;
+                // Write to a temporary file first so a crash can never leave a half-written settings file.
+                string tmp = FilePath + ".tmp";
+                File.WriteAllText(tmp, new JavaScriptSerializer().Serialize(d), Encoding.UTF8);
+                if (File.Exists(FilePath)) File.Replace(tmp, FilePath, null); else File.Move(tmp, FilePath);
+                _loadFailed = false;
             }
             catch { }
         }
 
         /// <summary>Forgets cached values so the next read loads the file again (used by tests).</summary>
         public static void Reload() { lock (Gate) { _loaded = false; _tempAge = MinTempAgeHours; _largeFileMinMb = 500; } }
+
+        /// <summary>Discards an unreadable settings file and starts again from the defaults.</summary>
+        public static bool ResetToDefaults()
+        {
+            if (!CanChange) return false;
+            Load();
+            lock (Gate)
+            {
+                try { if (File.Exists(FilePath)) File.Copy(FilePath, FilePath + ".unreadable", true); } catch { }
+                _excluded = new List<string>(); _tempAge = MinTempAgeHours; _largeFileMinMb = 500;
+                try { if (File.Exists(FilePath)) File.Delete(FilePath); } catch { }
+                _loadFailed = false;
+                Save();
+            }
+            History.Add("Settings", "Settings were reset to defaults");
+            return true;
+        }
 
         /// <summary>Folders and files the cleaner must never delete from, on top of the built-in rules.</summary>
         public static List<string> ExcludedPaths
@@ -109,9 +149,14 @@ namespace TuneForge.Core
         {
             Load();
             error = null;
+            if (!CanChange) { error = ReadOnlyMessage; return false; }
+            if (_loadFailed) { error = "The settings file could not be read. Reset the settings first."; return false; }
             string p = SafePath.Normalize((path ?? "").Trim().Trim('"'));
             if (p.Length == 0) { error = "Enter a full path such as C:\\Users\\you\\AppData\\Local\\SomeApp\\Cache."; return false; }
             if (!Directory.Exists(p) && !File.Exists(p)) { error = "That folder or file does not exist."; return false; }
+            // Store the real location, so an exclusion typed through a junction or substituted drive still matches.
+            string real = SafePath.Normalize(Native.ResolveFinalPath(p) ?? "");
+            if (real.Length > 0) p = real;
             lock (Gate)
             {
                 if (Contains(_excluded, p)) { error = "That location is already excluded."; return false; }
@@ -126,6 +171,7 @@ namespace TuneForge.Core
         public static void RemoveExclusion(string path)
         {
             Load();
+            if (!CanChange || _loadFailed) return;
             lock (Gate)
             {
                 _excluded.RemoveAll(delegate(string s) { return string.Equals(s, path, StringComparison.OrdinalIgnoreCase); });
@@ -138,13 +184,13 @@ namespace TuneForge.Core
         public static int TempMinAgeHours
         {
             get { Load(); return _tempAge; }
-            set { Load(); lock (Gate) { _tempAge = Clamp(value, MinTempAgeHours, MaxTempAgeHours); Save(); } }
+            set { Load(); if (!CanChange || _loadFailed) return; lock (Gate) { _tempAge = Clamp(value, MinTempAgeHours, MaxTempAgeHours); Save(); } }
         }
 
         public static int LargeFileMinMb
         {
             get { Load(); return _largeFileMinMb; }
-            set { Load(); lock (Gate) { _largeFileMinMb = Clamp(value, 50, 100000); Save(); } }
+            set { Load(); if (!CanChange || _loadFailed) return; lock (Gate) { _largeFileMinMb = Clamp(value, 50, 100000); Save(); } }
         }
     }
 }

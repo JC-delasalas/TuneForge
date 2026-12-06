@@ -201,6 +201,8 @@ namespace TuneForge.Core
                     if (final == null || finalPathAllowed == null || !finalPathAllowed(final)) return false;
 
                     bool readOnly = (info.dwFileAttributes & ATTR_READONLY) != 0;
+                    // A read-only file with other hard links: clearing the attribute would change it for those other names too. Leave it.
+                    if (readOnly && info.nNumberOfLinks > 1) return false;
                     if (readOnly)
                     {
                         FILE_BASIC_INFO basic = new FILE_BASIC_INFO();

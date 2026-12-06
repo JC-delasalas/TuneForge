@@ -125,7 +125,7 @@ namespace TuneForge.Cli
             File.SetAttributes(Path.Combine(root, "readonly.tmp"), FileAttributes.ReadOnly);
             Touch(Path.Combine(precious, "important.txt"), 72);
             string junction = Path.Combine(root, "link");
-            ProcessRunner.Run(ProcessRunner.System32("cmd.exe"), "/c mklink /J \"" + junction + "\" \"" + precious + "\"", 10000);
+            ProcessRunner.Run(ProcessRunner.System32("cmd.exe"), "/d /c mklink /J \"" + junction + "\" \"" + precious + "\"", 10000);
 
             Check(SafePath.IsValidCleanRoot(root), "A folder under Windows\\Temp is an allowed cleaning root", root);
             CleanCategory cat = new CleanCategory();
@@ -244,6 +244,9 @@ namespace TuneForge.Cli
 
                 string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "TuneForge-WalkthroughTest");
                 string lnk = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms), "TuneForge.lnk");
+                // The test install would overwrite an all-users shortcut that is already there: leave a real one alone.
+                if (File.Exists(lnk)) { Info("An all-users TuneForge shortcut already exists; skipped so it is not disturbed"); return; }
+                if (Directory.Exists(dir)) { Info("The test folder already exists (" + dir + "); skipped"); return; }
                 ProcessResult ins = ProcessRunner.Run(setupExe, "/silent /nolaunch \"/dir=" + dir + "\"", 120000);
                 bool registered;
                 using (RegistryKey k = hklm.OpenSubKey(key)) registered = k != null && string.Equals(Convert.ToString(k.GetValue("InstallLocation")), dir, StringComparison.OrdinalIgnoreCase);

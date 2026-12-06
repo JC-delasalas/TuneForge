@@ -18,7 +18,7 @@ namespace TuneForge.Core
         static List<string> _subtrees;     // nothing inside may ever be touched
         static List<string> _systemRoots;  // the only places under C:\Windows that may be cleaned
         static List<string> _leftoverRoots;// where uninstall leftovers may be proposed
-        static string _win, _pf, _pf86, _programData, _profile, _users, _userTemp, _winTemp;
+        static string _win, _pf, _pf86, _programData, _profile, _users, _userTemp, _winTemp, _local, _roaming;
 
         /// <summary>
         /// Canonical form of a path, or "" when it is not a plain, fully-qualified local path.
@@ -54,8 +54,12 @@ namespace TuneForge.Core
             _programData = Folder(Environment.SpecialFolder.CommonApplicationData);
             _profile = Folder(Environment.SpecialFolder.UserProfile);
             _users = Norm(Path.GetDirectoryName(_profile));
-            string local = Folder(Environment.SpecialFolder.LocalApplicationData);
-            string roaming = Folder(Environment.SpecialFolder.ApplicationData);
+            // AppData is derived from the profile folder itself. Environment.GetFolderPath would read the per-user
+            // "User Shell Folders" registry values, which any program running as the user can redirect.
+            string local = Norm(Path.Combine(_profile, "AppData", "Local"));
+            string roaming = Norm(Path.Combine(_profile, "AppData", "Roaming"));
+            string programs = Norm(Path.Combine(roaming, "Microsoft", "Windows", "Start Menu", "Programs"));
+            _local = local; _roaming = roaming;
             string localLow = Norm(Path.Combine(_profile, "AppData", "LocalLow"));
             // Deliberately NOT Path.GetTempPath(): that reads the TEMP/TMP variables, which any
             // program running as the user can point somewhere else.
@@ -71,7 +75,9 @@ namespace TuneForge.Core
             Add(exact, _programData);
             Add(exact, _users); Add(exact, _profile);
             Add(exact, Path.Combine(_profile, "AppData"));
-            Add(exact, roaming); Add(exact, local); Add(exact, localLow); Add(exact, _userTemp);
+            Add(exact, roaming); Add(exact, local); Add(exact, localLow); Add(exact, _userTemp); Add(exact, programs);
+            Add(exact, Folder(Environment.SpecialFolder.LocalApplicationData)); // also protect wherever these point, if redirected
+            Add(exact, Folder(Environment.SpecialFolder.ApplicationData));
             Add(exact, Folder(Environment.SpecialFolder.StartMenu));
             Add(exact, Folder(Environment.SpecialFolder.Programs));
             Add(exact, Folder(Environment.SpecialFolder.CommonStartMenu));
@@ -90,7 +96,7 @@ namespace TuneForge.Core
             Add(sub, Folder(Environment.SpecialFolder.MyPictures));
             Add(sub, Folder(Environment.SpecialFolder.MyMusic));
             Add(sub, Folder(Environment.SpecialFolder.MyVideos));
-            Add(sub, Path.Combine(_profile, "Downloads"));
+            foreach (string own in new string[] { "Documents", "Desktop", "Pictures", "Music", "Videos", "Downloads" }) Add(sub, Path.Combine(_profile, own));
             Add(sub, Path.Combine(_profile, "OneDrive"));
             Add(sub, Path.Combine(_profile, ".ssh"));
 
@@ -106,7 +112,7 @@ namespace TuneForge.Core
             // Where an app normally keeps its own folders.
             Add(left, _pf); Add(left, _pf86); Add(left, _programData);
             Add(left, roaming); Add(left, local); Add(left, localLow);
-            Add(left, Folder(Environment.SpecialFolder.Programs));
+            Add(left, programs);
             Add(left, Folder(Environment.SpecialFolder.CommonPrograms));
 
             _subtrees = sub; _systemRoots = sys; _leftoverRoots = left;
@@ -115,6 +121,24 @@ namespace TuneForge.Core
 
         /// <summary>The user's temp folder, derived from the profile location (never from TEMP/TMP).</summary>
         public static string UserTemp { get { Init(); return _userTemp; } }
+
+        /// <summary>AppData\Local and AppData\Roaming of this user, derived from the profile folder (not from redirectable registry values).</summary>
+        public static string LocalAppData { get { Init(); return _local; } }
+        public static string RoamingAppData { get { Init(); return _roaming; } }
+
+        public static bool IsUnderProfile(string path) { Init(); return SameOrUnder(path, _profile); }
+
+        /// <summary>
+        /// True for locations only administrators can change: Windows and the Program Files folders.
+        /// An elevated process may act on paths here without a standard-user program being able to
+        /// swap them underneath it.
+        /// </summary>
+        public static bool IsAdminOnlyArea(string path)
+        {
+            Init();
+            string p = Norm(path);
+            return p.Length > 0 && (IsUnder(p, _win) || IsUnder(p, _pf) || IsUnder(p, _pf86));
+        }
 
         public static bool IsUnder(string path, string root)
         {
@@ -223,6 +247,26 @@ namespace TuneForge.Core
             return true;
         }
 
+        /// <summary>Folders Windows keeps for itself outside C:\Windows: hidden system folders, "$..." folders, Windows.old.</summary>
+        public static bool IsHiddenSystemFolder(DirectoryInfo d)
+        {
+            try
+            {
+                string n = d.Name;
+                if (n.StartsWith("$") || n.Equals("Windows.old", StringComparison.OrdinalIgnoreCase) || n.Equals("System Volume Information", StringComparison.OrdinalIgnoreCase)) return true;
+                FileAttributes a = d.Attributes;
+                return (a & FileAttributes.Hidden) != 0 && (a & FileAttributes.System) != 0;
+            }
+            catch { return true; }
+        }
+
+        /// <summary>True for another account's profile folder (C:\Users\someone-else, Public, Default).</summary>
+        public static bool IsOtherUsersProfile(string path)
+        {
+            Init();
+            return IsUnder(path, _users) && !SameOrUnder(path, _profile);
+        }
+
         /// <summary>Canonical form of a fully-qualified local path, or "" if it is anything else.</summary>
         public static string Normalize(string path) { return Norm(path); }
 
@@ -248,6 +292,11 @@ namespace TuneForge.Core
                 FileInfo fi = new FileInfo(p);
                 if (!fi.Exists || IsReparsePoint(fi)) return false;
                 if ((fi.Attributes & FileAttributes.System) != 0) return false;                  // pagefile, hiberfil and similar
+                // Nothing inside a hidden system folder (C:\Recovery, $WinREAgent, ...) or an old Windows copy.
+                for (DirectoryInfo d = fi.Directory; d != null && d.Parent != null; d = d.Parent)
+                {
+                    if (IsHiddenSystemFolder(d)) return false;
+                }
             }
             catch { return false; }
             return ResolvesToItself(p);

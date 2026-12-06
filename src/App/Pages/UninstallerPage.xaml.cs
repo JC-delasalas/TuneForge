@@ -46,9 +46,11 @@ namespace TuneForge.App.Pages
             _selected = allowPreselect && l.Confidence == LeftoverConfidence.VeryGood && CanSelect;
         }
         public bool Selected { get { return _selected; } set { Set(ref _selected, value); } }
-        public bool CanSelect { get { return !Item.RequiresAdmin || Elevation.IsElevated; } }
+        /// <summary>As administrator, folders and files are only removable where a standard-user program cannot swap them.</summary>
+        bool BlockedWhileElevated { get { return Elevation.IsElevated && Item.Kind != LeftoverKind.RegistryKey && !LeftoverScanner.CanRemoveWhileElevated(Item.Path); } }
+        public bool CanSelect { get { return (!Item.RequiresAdmin || Elevation.IsElevated) && !BlockedWhileElevated; } }
         public string Path { get { return Item.Path; } }
-        public string Reason { get { return (_owner == null ? "" : _owner + ": ") + Item.Reason + (CanSelect ? "" : ". Needs administrator rights to remove."); } }
+        public string Reason { get { return (_owner == null ? "" : _owner + ": ") + Item.Reason + (CanSelect ? "" : (BlockedWhileElevated ? ". Remove this one in standard mode (not as administrator)." : ". Needs administrator rights to remove.")); } }
         public string SizeText { get { return Item.Kind == LeftoverKind.RegistryKey ? "Registry" : Fmt.Bytes(Item.Size); } }
         public string ConfidenceText
         {
@@ -92,6 +94,7 @@ namespace TuneForge.App.Pages
         async Task LoadStoreAsync()
         {
             Busy.Visibility = Visibility.Visible;
+            if (Elevation.IsElevated) Ui.Shell.ShowToast(InstalledApps.StoreElevatedMessage);
             try { _store = await Ui.Bg<List<InstalledApp>>(InstalledApps.ListStore); }
             catch (Exception ex) { _store = new List<InstalledApp>(); Ui.Shell.ShowToast("Could not list Store apps: " + ex.Message); }
             finally { Busy.Visibility = Visibility.Hidden; }

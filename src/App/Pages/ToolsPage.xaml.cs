@@ -82,7 +82,11 @@ namespace TuneForge.App.Pages
         }
 
         void OnShortcutClick(object sender, RoutedEventArgs e) { Ui.OpenTarget(((Button)sender).Tag as string); }
-        void OnOpenBackupsClick(object sender, RoutedEventArgs e) { ProcessRunner.ShellOpen(AppPaths.BackupDir, null); }
+        void OnOpenBackupsClick(object sender, RoutedEventArgs e)
+        {
+            try { ProcessRunner.ShellOpen(AppPaths.BackupDir, null); }
+            catch (Exception ex) { Ui.Shell.ShowToast(ex.Message); }
+        }
 
         async void OnPlanClick(object sender, RoutedEventArgs e)
         {

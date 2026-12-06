@@ -35,7 +35,7 @@ namespace TuneForge.App
 
         void OnUnhandled(object sender, DispatcherUnhandledExceptionEventArgs e)
         {
-            try { File.AppendAllText(Path.Combine(AppPaths.DataDir, "errors.log"), DateTime.Now.ToString("o") + " " + e.Exception + Environment.NewLine); } catch { }
+            try { string dir = AppPaths.DataDir; if (dir != null) File.AppendAllText(Path.Combine(dir, "errors.log"), DateTime.Now.ToString("o") + " " + e.Exception + Environment.NewLine); } catch { }
             e.Handled = true;
             ShellWindow mw = MainWindow as ShellWindow;
             if (mw != null) mw.ShowToast("Something went wrong: " + e.Exception.Message);

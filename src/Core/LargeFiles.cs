@@ -32,7 +32,8 @@ namespace TuneForge.Core
         static bool SkipDirectory(DirectoryInfo d, List<string> skipRoots)
         {
             string name = d.Name;
-            if (name.Equals("$Recycle.Bin", StringComparison.OrdinalIgnoreCase) || name.Equals("System Volume Information", StringComparison.OrdinalIgnoreCase)) return true;
+            if (SafePath.IsHiddenSystemFolder(d)) return true;                 // $Recycle.Bin, Recovery, Windows.old and similar
+            if (SafePath.IsOtherUsersProfile(d.FullName)) return true;        // only this user's files are "personal files"
             foreach (string s in skipRoots) if (SafePath.IsSameOrUnder(d.FullName, s)) return true;
             return Settings.IsExcluded(d.FullName);
         }
@@ -100,6 +101,8 @@ namespace TuneForge.Core
         public static RecycleResult Recycle(IEnumerable<LargeFile> files)
         {
             RecycleResult r = new RecycleResult();
+            // The Recycle Bin works by path. These are user-owned folders, so this is done in standard mode only.
+            if (Elevation.IsElevated) { foreach (LargeFile f0 in files) r.Refused.Add(f0.Path); return r; }
             foreach (LargeFile f in files)
             {
                 try

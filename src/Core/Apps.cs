@@ -125,9 +125,13 @@ namespace TuneForge.Core
         }
 
         /// <summary>Lists removable Microsoft Store apps for the current user (frameworks and system apps excluded).</summary>
+        public const string StoreElevatedMessage = "Store apps are managed in standard mode. Close TuneForge and start it normally (not as administrator).";
+
         public static List<InstalledApp> ListStore()
         {
             List<InstalledApp> apps = new List<InstalledApp>();
+            // PowerShell loads modules from the user's Documents folder first, so it is never run elevated.
+            if (Elevation.IsElevated) return apps;
             string script = "Get-AppxPackage | Where-Object { -not $_.IsFramework -and -not $_.NonRemovable -and $_.SignatureKind -ne 'System' -and -not $_.IsResourcePackage } | " +
                             "Select-Object Name, PackageFullName, Publisher, @{n='Version';e={$_.Version.ToString()}}, InstallLocation | ConvertTo-Json -Compress";
             ProcessResult r = ProcessRunner.Run(ProcessRunner.System32(@"WindowsPowerShell\v1.0\powershell.exe"),
@@ -217,6 +221,7 @@ namespace TuneForge.Core
             error = null;
             try
             {
+                if (app.IsStoreApp && Elevation.IsElevated) { error = InstalledApps.StoreElevatedMessage; return false; }
                 if (app.IsStoreApp)
                 {
                     if (!Regex.IsMatch(app.PackageFullName ?? "", @"^[A-Za-z0-9._\-~]+$")) { error = "Unexpected package name."; return false; }
@@ -245,6 +250,19 @@ namespace TuneForge.Core
                 }
                 else if (quiet && !string.IsNullOrEmpty(app.QuietUninstallString)) SplitCommand(app.QuietUninstallString, out exe, out args);
                 else SplitCommand(app.UninstallString, out exe, out args);
+
+                // "MsiExec.exe /X{...}" written without a path: always use the real one in System32, never a search.
+                if (string.Equals(exe, "msiexec.exe", StringComparison.OrdinalIgnoreCase) || string.Equals(exe, "msiexec", StringComparison.OrdinalIgnoreCase))
+                    exe = ProcessRunner.System32("msiexec.exe");
+
+                // Elevated: only start an uninstaller that sits where administrators alone can write (Windows or
+                // Program Files). One on a user-writable path (D:Games...) could have been replaced, and would
+                // run as administrator with no prompt. In standard mode Windows asks for permission instead.
+                if (Elevation.IsElevated && !(Path.IsPathRooted(exe) && SafePath.IsAdminOnlyArea(exe) && SafePath.ResolvesToItself(exe)))
+                {
+                    error = "This app's uninstaller is not in a protected folder, so for safety it is not started with administrator rights. Close TuneForge, start it normally, and uninstall it from there.";
+                    return false;
+                }
 
                 if (string.IsNullOrEmpty(exe)) { error = "This app has no uninstall command."; return false; }
                 if (exe.IndexOf('\\') >= 0 && !File.Exists(exe)) { error = "The uninstaller is missing: " + exe; return false; }

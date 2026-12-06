@@ -152,10 +152,12 @@ Windows interfaces and share code with the tested paths, but treat the first run
   antivirus and firewall status, battery wear, problem devices, crash history, System Restore status;
   on-demand DISM and SFC integrity checks.
 - **Startup**: Run keys, Startup folders, Store-app startup tasks, logon scheduled tasks.
-- **Uninstaller**: desktop and Store apps, standard or quiet uninstall, leftover scan with confidence.
+- **Uninstaller**: desktop and Store apps, single or batch uninstall, leftover scan with confidence.
 - **Drivers**: installed driver inventory, problem devices, Windows Update driver search and install,
   driver backup, official manufacturer tool links.
 - **Software updates**: winget upgrade list and install.
+- **Large files**: the biggest personal files in the profile or on a drive; per-file removal to the Recycle Bin.
+- **Settings**: never-clean exclusions and the temp-file age (floor of 24 hours).
 - **Tools**: power plan, DNS flush, drive optimize, component store cleanup, restore point, weekly
   cleanup schedule, Windows tool shortcuts, action history.
 

@@ -70,8 +70,8 @@ namespace TuneForge.Core
 
     public static class CleanerEngine
     {
-        static string Local { get { return Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData); } }
-        static string Roaming { get { return Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData); } }
+        static string Local { get { return SafePath.LocalAppData; } }   // derived from the profile, not from redirectable registry values
+        static string Roaming { get { return SafePath.RoamingAppData; } }
         static string Win { get { return Environment.GetFolderPath(Environment.SpecialFolder.Windows); } }
         static string ProgramData { get { return Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData); } }
 
@@ -354,6 +354,8 @@ namespace TuneForge.Core
             CleanOutcome outcome = new CleanOutcome();
             CleanCategory c = scan.Category;
             if (GetAvailability(c) != CleanAvailability.Ready) { outcome.Skipped = scan.Files; return outcome; }
+            // If the settings file exists but cannot be read, the never-clean list is unknown: delete nothing.
+            if (Settings.LoadFailed) { outcome.Skipped = scan.Files; return outcome; }
 
             if (c.IsRecycleBin)
             {

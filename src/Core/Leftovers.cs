@@ -123,10 +123,10 @@ namespace TuneForge.Core
                     Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
                     Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
                     Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
-                    Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    SafePath.RoamingAppData,
+                    SafePath.LocalAppData,
                     System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "AppData", "LocalLow"),
-                    Environment.GetFolderPath(Environment.SpecialFolder.Programs),
+                    System.IO.Path.Combine(SafePath.RoamingAppData, "Microsoft", "Windows", "Start Menu", "Programs"),
                     Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms) };
                 foreach (string root in roots)
                 {
@@ -334,7 +334,11 @@ namespace TuneForge.Core
                     else
                     {
                         // Re-checked at removal time, including that no link redirects the path somewhere else.
+                        // Re-checked at removal time, including that no link redirects the path somewhere else.
                         bool allowed = (l.IsInstallFolder ? SafePath.CanRemoveInstallFolder(l.Path) : SafePath.CanRemoveLeftover(l.Path)) && SafePath.ResolvesToItself(l.Path);
+                        // The Recycle Bin works by path, not by handle. Elevated, that is only safe where a
+                        // standard-user program cannot swap a parent folder: Program Files and the all-users Start Menu.
+                        if (allowed && Elevation.IsElevated && !CanRemoveWhileElevated(l.Path)) { result.Failed++; result.Errors.Add("Remove this one in standard mode (not as administrator): " + l.Path); continue; }
                         if (!allowed) { result.Failed++; result.Errors.Add("Refused: " + l.Path); continue; }
                         if (Native.SendToRecycleBin(l.Path))
                         {
@@ -357,6 +361,12 @@ namespace TuneForge.Core
         /// Only an app or vendor key directly under SOFTWARE (never Windows' own branches), a key below
         /// such a vendor, or an Uninstall entry may be deleted.
         /// </summary>
+        /// <summary>Folders and files an elevated process may recycle by path: nothing a standard-user program could re-point.</summary>
+        public static bool CanRemoveWhileElevated(string path)
+        {
+            return SafePath.IsAdminOnlyArea(path) || SafePath.IsSameOrUnder(path, Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms));
+        }
+
         static bool IsRemovableKey(string subKey)
         {
             if (string.IsNullOrEmpty(subKey)) return false;

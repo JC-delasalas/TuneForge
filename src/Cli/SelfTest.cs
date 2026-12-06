@@ -136,7 +136,7 @@ namespace TuneForge.Cli
 
             // A junction inside the cleaning root that points at data outside it.
             string junction = Path.Combine(root, "link-to-precious");
-            ProcessResult mk = ProcessRunner.Run(ProcessRunner.System32("cmd.exe"), "/c mklink /J \"" + junction + "\" \"" + precious + "\"", 10000);
+            ProcessResult mk = ProcessRunner.Run(ProcessRunner.System32("cmd.exe"), "/d /c mklink /J \"" + junction + "\" \"" + precious + "\"", 10000);
             bool junctionMade = Directory.Exists(junction);
             Check(junctionMade, "test junction created");
 
@@ -195,7 +195,7 @@ namespace TuneForge.Cli
 
                 // Attack: the cleaning root itself is a junction to somewhere else.
                 string linkRoot = Path.Combine(sandbox, "linkroot");
-                ProcessRunner.Run(ProcessRunner.System32("cmd.exe"), "/c mklink /J \"" + linkRoot + "\" \"" + precious + "\"", 10000);
+                ProcessRunner.Run(ProcessRunner.System32("cmd.exe"), "/d /c mklink /J \"" + linkRoot + "\" \"" + precious + "\"", 10000);
                 CleanCategory linked = new CleanCategory();
                 linked.Id = "t2"; linked.Name = "Linked root"; linked.Group = "Test";
                 linked.Locations.Add(new CleanLocation(Path.Combine(linkRoot, "sub"), "*", true, 0));
@@ -386,11 +386,45 @@ namespace TuneForge.Cli
             File.WriteAllText(Settings.FileOverride, "{\"tempMinAgeHours\":0,\"excludedPaths\":[\"..\\\\..\\\\x\",\"\\\\\\\\server\\\\share\"]}");
             Settings.Reload();
             Check(Settings.TempMinAgeHours == 24 && Settings.ExcludedPaths.Count == 0, "a tampered settings file falls back to safe values");
-            File.WriteAllText(Settings.FileOverride, "this is not json");
+            // A settings file that exists but cannot be read: the never-clean list is unknown, so nothing may be deleted.
+            File.WriteAllText(Settings.FileOverride, "{\"excludedPaths\":[\"C:\\\\Users\\\\x\\\\keep\"");   // cut off mid-write
             Settings.Reload();
-            Check(Settings.TempMinAgeHours == 24, "a corrupt settings file is ignored");
+            Check(Settings.LoadFailed && Settings.TempMinAgeHours == 24, "an unreadable settings file is detected and safe defaults apply");
+            Touch(Path.Combine(root, "d.tmp"), 72);
+            CategoryScan blocked = CleanerEngine.Scan(cat, CancellationToken.None);
+            CleanOutcome bo = CleanerEngine.Clean(blocked, CancellationToken.None, null);
+            Check(blocked.Files > 0 && bo.Deleted == 0 && File.Exists(Path.Combine(root, "d.tmp")), "while settings are unreadable the cleaner deletes nothing");
+            Check(!Settings.AddExclusion(root, out err), "and settings cannot be silently overwritten");
+            Check(Settings.ResetToDefaults() && !Settings.LoadFailed, "resetting the settings clears the block");
+            Check(File.Exists(Settings.FileOverride + ".unreadable"), "the unreadable file is kept as a copy");
+            Check(CleanerEngine.Clean(CleanerEngine.Scan(cat, CancellationToken.None), CancellationToken.None, null).Deleted > 0, "after the reset cleaning works again");
             File.Delete(Settings.FileOverride);
             Settings.Reload();
+
+            // A read-only file that has a second hard link is left alone (clearing the attribute would affect the other name).
+            string hlRoot = Path.Combine(sandbox, "hardlinks");
+            Touch(Path.Combine(hlRoot, "original.tmp"), 72);
+            ProcessRunner.Run(ProcessRunner.System32("cmd.exe"), "/d /c mklink /H \"" + Path.Combine(hlRoot, "second-name.tmp") + "\" \"" + Path.Combine(hlRoot, "original.tmp") + "\"", 10000);
+            if (File.Exists(Path.Combine(hlRoot, "second-name.tmp")))
+            {
+                File.SetAttributes(Path.Combine(hlRoot, "original.tmp"), FileAttributes.ReadOnly);
+                CleanCategory hl = new CleanCategory();
+                hl.Id = "hl"; hl.Name = "Hard link test"; hl.Group = "Test";
+                hl.Locations.Add(new CleanLocation(hlRoot, "*", true, 0));
+                CleanOutcome ho = CleanerEngine.Clean(CleanerEngine.Scan(hl, CancellationToken.None), CancellationToken.None, null);
+                bool stillReadOnly = (File.GetAttributes(Path.Combine(hlRoot, "original.tmp")) & FileAttributes.ReadOnly) != 0;
+                Check(ho.Deleted == 0 && stillReadOnly, "a read-only file with a second hard link keeps its attributes and is skipped");
+                File.SetAttributes(Path.Combine(hlRoot, "original.tmp"), FileAttributes.Normal);
+            }
+
+            string local = SafePath.LocalAppData, profileDir = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            Check(local.EndsWith(@"\AppData\Local", StringComparison.OrdinalIgnoreCase) && SafePath.IsUnderProfile(local), "AppData is derived from the profile folder, not from redirectable registry values");
+            Check(SafePath.IsOtherUsersProfile(Path.Combine(Path.GetDirectoryName(profileDir), "Public", "Videos")) && !SafePath.IsOtherUsersProfile(Path.Combine(profileDir, "Videos")), "other accounts' folders are recognised as not yours");
+            string pfDir = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+            Check(LeftoverScanner.CanRemoveWhileElevated(Path.Combine(pfDir, "Vendor", "App")) && !LeftoverScanner.CanRemoveWhileElevated(Path.Combine(local, "Vendor", "App")),
+                "as administrator, leftovers are only removable where a standard program cannot swap folders");
+            Check(SafePath.IsAdminOnlyArea(Path.Combine(pfDir, "X", "unins.exe")) && !SafePath.IsAdminOnlyArea(@"D:\Games\X\unins.exe") && !SafePath.IsAdminOnlyArea(Path.Combine(local, "X", "unins.exe")),
+                "only Windows and Program Files count as administrator-only locations");
         }
 
         // ------------------------------------------------------------------

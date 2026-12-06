@@ -128,7 +128,8 @@ namespace TuneForge.App.Pages
             long bytes = 0; int n = 0;
             foreach (LargeFileRow r in _rows) if (r.Selected) { n++; bytes += r.File.Size; }
             SelectedLine.Text = n == 0 ? "Nothing selected. Tick the files you no longer need." : n + " selected, " + Fmt.Bytes(bytes);
-            RecycleButton.IsEnabled = n > 0 && _cts == null;
+            RecycleButton.IsEnabled = n > 0 && _cts == null && !Elevation.IsElevated;
+            if (Elevation.IsElevated) SelectedLine.Text = "Moving files to the Recycle Bin works in standard mode only (not as administrator).";
         }
 
         void OnShowClick(object sender, RoutedEventArgs e)

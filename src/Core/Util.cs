@@ -5,6 +5,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Management;
 using System.Reflection;
+using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Text;
 
@@ -80,23 +81,82 @@ namespace TuneForge.Core
         }
     }
 
+    /// <summary>
+    /// Where the app keeps its own files.
+    ///
+    /// Standard mode: %LocalAppData%\TuneForge (settings, history, registry backups).
+    /// Elevated: an administrator-only folder under ProgramData. An elevated process must not
+    /// write into a folder that a standard-user program can re-point with a link, so it never
+    /// writes to the per-user folder; it only reads the settings from there.
+    /// </summary>
     public static class AppPaths
     {
-        public static string DataDir
+        static string _elevatedDir;
+        static bool _elevatedTried;
+
+        /// <summary>The per-user folder. Created only in standard mode.</summary>
+        public static string UserDataDir
         {
             get
             {
-                string d = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), AppInfo.Name);
-                Directory.CreateDirectory(d);
+                string d = Path.Combine(SafePath.LocalAppData, AppInfo.Name);
+                if (!Elevation.IsElevated) { try { Directory.CreateDirectory(d); } catch { } }
                 return d;
             }
+        }
+
+        /// <summary>The administrator-only folder, or null if it cannot be made trustworthy.</summary>
+        public static string ElevatedDataDir
+        {
+            get
+            {
+                if (!_elevatedTried)
+                {
+                    _elevatedTried = true;
+                    try { _elevatedDir = MakeElevatedDir(); } catch { _elevatedDir = null; }
+                }
+                return _elevatedDir;
+            }
+        }
+
+        static string MakeElevatedDir()
+        {
+            if (!Elevation.IsElevated) return null;
+            string p = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), AppInfo.Name);
+            SecurityIdentifier admins = new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null);
+            SecurityIdentifier system = new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null);
+            SecurityIdentifier users = new SecurityIdentifier(WellKnownSidType.BuiltinUsersSid, null);
+            DirectorySecurity sec = new DirectorySecurity();
+            sec.SetAccessRuleProtection(true, false); // no inherited entries: ProgramData lets any user create things
+            sec.SetOwner(admins);
+            InheritanceFlags inherit = InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit;
+            sec.AddAccessRule(new FileSystemAccessRule(admins, FileSystemRights.FullControl, inherit, PropagationFlags.None, AccessControlType.Allow));
+            sec.AddAccessRule(new FileSystemAccessRule(system, FileSystemRights.FullControl, inherit, PropagationFlags.None, AccessControlType.Allow));
+            sec.AddAccessRule(new FileSystemAccessRule(users, FileSystemRights.ReadAndExecute, inherit, PropagationFlags.None, AccessControlType.Allow));
+
+            if (!Directory.Exists(p)) Directory.CreateDirectory(p, sec);
+            DirectoryInfo di = new DirectoryInfo(p);
+            if (!di.Exists || SafePath.IsReparsePoint(di) || !SafePath.ResolvesToItself(p)) return null;
+            // Anyone can create a folder in ProgramData. Only trust one that an administrator owns.
+            SecurityIdentifier owner = di.GetAccessControl(AccessControlSections.Owner).GetOwner(typeof(SecurityIdentifier)) as SecurityIdentifier;
+            if (owner == null || !(owner.Equals(admins) || owner.Equals(system))) return null;
+            di.SetAccessControl(sec);
+            return p;
+        }
+
+        /// <summary>The folder this process may write to, or null when elevated and no safe folder exists.</summary>
+        public static string DataDir
+        {
+            get { return Elevation.IsElevated ? ElevatedDataDir : UserDataDir; }
         }
 
         public static string BackupDir
         {
             get
             {
-                string d = Path.Combine(DataDir, "Backups");
+                string root = DataDir;
+                if (root == null) throw new InvalidOperationException("No safe folder is available for backups.");
+                string d = Path.Combine(root, "Backups");
                 Directory.CreateDirectory(d);
                 return d;
             }
@@ -104,7 +164,30 @@ namespace TuneForge.Core
 
         /// <summary>Set by the self-tests so they never write into the real history.</summary>
         public static string HistoryFileOverride;
-        public static string HistoryFile { get { return HistoryFileOverride ?? Path.Combine(DataDir, "history.log"); } }
+
+        /// <summary>The history file this process appends to, or null if it has nowhere safe to write.</summary>
+        public static string HistoryFile
+        {
+            get
+            {
+                if (HistoryFileOverride != null) return HistoryFileOverride;
+                string root = DataDir;
+                return root == null ? null : Path.Combine(root, "history.log");
+            }
+        }
+
+        /// <summary>Every history file worth showing: the user's own and the administrator one.</summary>
+        public static List<string> HistoryFilesToRead
+        {
+            get
+            {
+                List<string> files = new List<string>();
+                if (HistoryFileOverride != null) { files.Add(HistoryFileOverride); return files; }
+                files.Add(Path.Combine(UserDataDir, "history.log"));
+                files.Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), AppInfo.Name, "history.log"));
+                return files;
+            }
+        }
 
         public static string ExeDir
         {
@@ -129,8 +212,10 @@ namespace TuneForge.Core
         {
             try
             {
-                string line = DateTime.Now.ToString("o") + "\t" + module + "\t" + text.Replace('\t', ' ').Replace('\r', ' ').Replace('\n', ' ');
-                lock (Gate) File.AppendAllText(AppPaths.HistoryFile, line + Environment.NewLine, Encoding.UTF8);
+                string file = AppPaths.HistoryFile;
+                if (file == null) return;
+                string line = DateTime.Now.ToString("o") + "\t" + module + "\t" + (text ?? "").Replace('\t', ' ').Replace('\r', ' ').Replace('\n', ' ');
+                lock (Gate) File.AppendAllText(file, line + Environment.NewLine, Encoding.UTF8);
             }
             catch { }
         }
@@ -138,23 +223,30 @@ namespace TuneForge.Core
         public static List<HistoryEntry> Recent(int max)
         {
             List<HistoryEntry> list = new List<HistoryEntry>();
-            try
+            foreach (string file in AppPaths.HistoryFilesToRead)
             {
-                if (!File.Exists(AppPaths.HistoryFile)) return list;
-                string[] lines;
-                lock (Gate) lines = File.ReadAllLines(AppPaths.HistoryFile, Encoding.UTF8);
-                for (int i = lines.Length - 1; i >= 0 && list.Count < max; i--)
+                try
                 {
-                    string[] p = lines[i].Split('\t');
-                    if (p.Length < 3) continue;
-                    DateTime dt;
-                    if (!DateTime.TryParse(p[0], null, System.Globalization.DateTimeStyles.RoundtripKind, out dt)) continue;
-                    HistoryEntry e = new HistoryEntry();
-                    e.When = dt; e.Module = p[1]; e.Text = p[2];
-                    list.Add(e);
+                    if (!File.Exists(file)) continue;
+                    string[] lines;
+                    lock (Gate) lines = File.ReadAllLines(file, Encoding.UTF8);
+                    int taken = 0;
+                    for (int i = lines.Length - 1; i >= 0 && taken < max; i--)
+                    {
+                        string[] p = lines[i].Split('\t');
+                        if (p.Length < 3) continue;
+                        DateTime dt;
+                        if (!DateTime.TryParse(p[0], null, System.Globalization.DateTimeStyles.RoundtripKind, out dt)) continue;
+                        HistoryEntry e = new HistoryEntry();
+                        e.When = dt; e.Module = p[1]; e.Text = p[2];
+                        list.Add(e);
+                        taken++;
+                    }
                 }
+                catch { }
             }
-            catch { }
+            list.Sort(delegate(HistoryEntry a, HistoryEntry b) { return b.When.CompareTo(a.When); });
+            if (list.Count > max) list.RemoveRange(max, list.Count - max);
             return list;
         }
     }
