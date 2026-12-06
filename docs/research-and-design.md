@@ -156,7 +156,7 @@ environment variables that a program running as the user can set. This affects e
 
 ### 2.4.2 What is and is not verified
 
-Verified without administrator rights: 130 engine self-tests (including the junction-swap,
+Verified without administrator rights: 134 engine self-tests (including the junction-swap,
 redirected-root, stale-scan, damaged-settings and hard-link cases), read-only scans of every module
 against the real system, the Windows Update driver search, the winget listing, every page of the
 interface, and a per-user install, run and uninstall of the installer.
@@ -193,6 +193,35 @@ Still not exercised: cleaning real files (the Clean button was only taken as far
 installing a driver update, a full driver backup, updating a real app through winget, and uninstalling
 a real app. The interface has only been clicked through in standard mode, not while elevated. No real uninstall, leftover removal or app update has been performed
 on real apps; those paths are covered by tests on throw-away data only.
+
+### 2.4.3 The elevation bug found at install time
+
+The first real install (2026-12-06) showed that neither the installer nor the app could ask for
+administrator rights on their own. Starting the installer elevated from PowerShell worked, which is
+how the first copy got into Program Files; the installer's own request failed in about two seconds
+and no Windows prompt ever appeared. The walkthrough had not caught this because it started
+everything already elevated, and the click-through always cancelled at the app's own confirmation.
+
+Cause, established by experiment: both programs asked through .NET's `Process.Start` with the
+`runas` verb. Before the shell starts anything it runs its zone check on the target, and on this PC
+that check refuses an unsigned program asking to start an unsigned program: error `0xFFFFFFFE`
+when messages are suppressed (the .NET default), or a "Windows Security: these files can't be
+opened" box otherwise. A system program as the target (`cmd.exe`) is allowed, and so is the same
+request made by PowerShell. A plain, non-elevated `open` of the same file fails the same way, and
+succeeds with the documented `SEE_MASK_NOZONECHECKS` flag, which is how it was confirmed without
+raising prompts. Why the check refuses these files is not known: they have no mark-of-the-web and
+Windows maps them to the local machine zone. The only unusual setting found is the
+`ScanWithAntiVirus = 3` attachment policy.
+
+Fix: both programs now call `ShellExecuteEx` directly and skip the zone check for one target only,
+their own executable, which is already running (`Elevation.ShellStart` in Core,
+`Installer.RelaunchElevated` in Setup). The Windows administrator prompt is untouched and still
+decides. Four self-tests cover the "own program" test and a real shell launch of a second copy.
+
+Verified after the fix: started normally, the installer raised the Windows prompt within 1 second,
+and the app's Restart as administrator button raised it within 0.7 seconds. Both prompts were left
+unanswered and timed out, after which the installer reported the refusal and the app carried on.
+Not yet verified: answering Yes from either of them.
 
 ### 2.5 Modules
 

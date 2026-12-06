@@ -5,6 +5,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Management;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Text;
@@ -76,14 +77,78 @@ namespace TuneForge.Core
             }
         }
 
+        /// <summary>Windows error code of the last failed launch (1223 means the permission prompt was declined).</summary>
+        public static int LastError;
+
         /// <summary>Starts a new elevated copy of the given executable. Returns false if the user declined UAC.</summary>
         public static bool RelaunchElevated(string exePath, string arguments)
         {
-            ProcessStartInfo psi = new ProcessStartInfo(exePath, arguments ?? "");
-            psi.UseShellExecute = true;
-            psi.Verb = "runas";
-            try { Process.Start(psi); return true; }
-            catch (Win32Exception) { return false; }
+            return ShellStart("runas", exePath, arguments, true);
+        }
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        struct SHELLEXECUTEINFO
+        {
+            public int cbSize;
+            public uint fMask;
+            public IntPtr hwnd;
+            [MarshalAs(UnmanagedType.LPWStr)] public string lpVerb;
+            [MarshalAs(UnmanagedType.LPWStr)] public string lpFile;
+            [MarshalAs(UnmanagedType.LPWStr)] public string lpParameters;
+            [MarshalAs(UnmanagedType.LPWStr)] public string lpDirectory;
+            public int nShow;
+            public IntPtr hInstApp;
+            public IntPtr lpIDList;
+            [MarshalAs(UnmanagedType.LPWStr)] public string lpClass;
+            public IntPtr hkeyClass;
+            public uint dwHotKey;
+            public IntPtr hIcon;
+            public IntPtr hProcess;
+        }
+
+        [DllImport("shell32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        static extern bool ShellExecuteExW(ref SHELLEXECUTEINFO info);
+
+        const uint SEE_MASK_NOASYNC = 0x00000100;      // finish the launch before returning; needed because the caller exits right after
+        const uint SEE_MASK_NOZONECHECKS = 0x00800000; // skip the "file from another zone" check
+
+        /// <summary>True when the path is the executable of the program that is running right now.</summary>
+        public static bool IsOwnProgram(string exePath)
+        {
+            try
+            {
+                string own;
+                using (Process p = Process.GetCurrentProcess()) own = p.MainModule.FileName;
+                return string.Equals(Path.GetFullPath(exePath), Path.GetFullPath(own), StringComparison.OrdinalIgnoreCase);
+            }
+            catch { return false; }
+        }
+
+        /// <summary>
+        /// Asks the Windows shell to start a program with the given verb ("runas" asks for administrator rights).
+        ///
+        /// Process.Start cannot be used for this. Before it starts anything the shell runs its zone check
+        /// on the target, and on this PC that check refuses a program without a publisher signature when
+        /// the request comes from another such program: silently with error 0xFFFFFFFE, or with a
+        /// "Windows Security: these files can't be opened" box, and the permission prompt never appears.
+        /// The check exists for files that arrived from somewhere else. It is skipped here only when the
+        /// target is this very program, which is already running, so nothing new gets trusted. Windows'
+        /// own administrator prompt is not affected and still decides whether the elevated copy starts.
+        /// </summary>
+        public static bool ShellStart(string verb, string exePath, string arguments, bool showWindow)
+        {
+            SHELLEXECUTEINFO i = new SHELLEXECUTEINFO();
+            i.cbSize = Marshal.SizeOf(typeof(SHELLEXECUTEINFO));
+            i.fMask = SEE_MASK_NOASYNC;
+            if (IsOwnProgram(exePath)) i.fMask |= SEE_MASK_NOZONECHECKS;
+            i.lpVerb = verb;
+            i.lpFile = exePath;
+            i.lpParameters = arguments ?? "";
+            i.lpDirectory = Path.GetDirectoryName(exePath);
+            i.nShow = showWindow ? 1 : 0;
+            if (ShellExecuteExW(ref i)) { LastError = 0; return true; }
+            LastError = Marshal.GetLastWin32Error();
+            return false;
         }
     }
 

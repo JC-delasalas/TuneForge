@@ -40,6 +40,7 @@ namespace TuneForge.Cli
                 Section("Large-file finder", delegate(string s) { LargeFilesTest(s, withRecycle); }, sandbox);
                 Section("Startup toggle (throw-away entry)", StartupToggle, sandbox);
                 Section("History log", HistoryLog, sandbox);
+                Section("Starting our own program again", SelfLaunch, sandbox);
                 Section("Live read-only probes", LiveProbes, sandbox);
             }
             finally
@@ -508,6 +509,20 @@ namespace TuneForge.Cli
             bool found = false;
             foreach (HistoryEntry e in History.Recent(5)) if (e.Text == marker) found = true;
             Check(found, "an action written to history can be read back");
+        }
+
+        // ------------------------------------------------------------------
+        // "Restart as administrator" goes through Elevation.ShellStart. The administrator prompt itself cannot be
+        // answered by a test, but the step that used to fail comes before it: Windows refusing to start this
+        // program at all. The plain "open" verb goes through the same check without raising a prompt.
+        static void SelfLaunch(string sandbox)
+        {
+            string self = System.Reflection.Assembly.GetExecutingAssembly().Location;
+            Check(Elevation.IsOwnProgram(self), "the running program is recognised as our own");
+            Check(!Elevation.IsOwnProgram(Path.Combine(Environment.SystemDirectory, "cmd.exe")), "another program is not treated as our own");
+            Check(!Elevation.IsOwnProgram(Path.Combine(Path.GetDirectoryName(self), "TuneForge.exe")), "nor is a different program in the same folder");
+            bool started = Elevation.ShellStart("open", self, "realpath C:\\", false);
+            Check(started, "Windows starts a second copy of this program when asked through the shell" + (started ? "" : " (error " + Elevation.LastError + ")"));
         }
 
         // ------------------------------------------------------------------

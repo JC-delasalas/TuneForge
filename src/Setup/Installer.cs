@@ -5,6 +5,7 @@ using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Security.Principal;
 using Microsoft.Win32;
 
@@ -76,14 +77,68 @@ namespace TuneForge.Setup
                 : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), AppName);
         }
 
-        /// <summary>Restarts this program elevated. Returns false when the user declines the Windows prompt.</summary>
+        /// <summary>Why the last RelaunchElevated call failed, for the error message and the log.</summary>
+        public static string LastElevationError;
+        /// <summary>True when the last RelaunchElevated call failed because the Windows prompt was declined.</summary>
+        public static bool ElevationDeclined;
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        struct SHELLEXECUTEINFO
+        {
+            public int cbSize;
+            public uint fMask;
+            public IntPtr hwnd;
+            [MarshalAs(UnmanagedType.LPWStr)] public string lpVerb;
+            [MarshalAs(UnmanagedType.LPWStr)] public string lpFile;
+            [MarshalAs(UnmanagedType.LPWStr)] public string lpParameters;
+            [MarshalAs(UnmanagedType.LPWStr)] public string lpDirectory;
+            public int nShow;
+            public IntPtr hInstApp;
+            public IntPtr lpIDList;
+            [MarshalAs(UnmanagedType.LPWStr)] public string lpClass;
+            public IntPtr hkeyClass;
+            public uint dwHotKey;
+            public IntPtr hIcon;
+            public IntPtr hProcess;
+        }
+
+        [DllImport("shell32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        static extern bool ShellExecuteExW(ref SHELLEXECUTEINFO info);
+
+        /// <summary>
+        /// Restarts this program elevated. Returns false when the user declines the Windows prompt.
+        ///
+        /// Process.Start cannot be used for this. Before it starts anything the shell runs its zone check
+        /// on the target, and on this PC that check refuses a program without a publisher signature when
+        /// the request comes from another such program (error 0xFFFFFFFE, or a "Windows Security: these
+        /// files can't be opened" box), so the permission prompt never appears. The check is skipped here
+        /// for one target only: this very file, which is already running. Windows' own administrator
+        /// prompt is not affected and still decides whether the elevated copy starts.
+        /// </summary>
         public static bool RelaunchElevated(Options o)
         {
-            ProcessStartInfo psi = new ProcessStartInfo(SelfPath, o.ToArguments());
-            psi.UseShellExecute = true;
-            psi.Verb = "runas";
-            try { Process.Start(psi); return true; }
-            catch (Win32Exception) { return false; }
+            const uint SEE_MASK_NOASYNC = 0x00000100;      // finish the launch before returning; this process exits right after
+            const uint SEE_MASK_NOZONECHECKS = 0x00800000; // skip the "file from another zone" check
+            LastElevationError = null; ElevationDeclined = false;
+            try
+            {
+                SHELLEXECUTEINFO i = new SHELLEXECUTEINFO();
+                i.cbSize = Marshal.SizeOf(typeof(SHELLEXECUTEINFO));
+                i.fMask = SEE_MASK_NOASYNC | SEE_MASK_NOZONECHECKS;
+                i.lpVerb = "runas";
+                i.lpFile = SelfPath;
+                i.lpParameters = o.ToArguments();
+                i.lpDirectory = Path.GetDirectoryName(SelfPath);
+                i.nShow = 1;
+                if (ShellExecuteExW(ref i)) return true;
+                int err = Marshal.GetLastWin32Error();
+                ElevationDeclined = err == 1223;
+                LastElevationError = ElevationDeclined
+                    ? "The Windows permission prompt was declined or timed out."
+                    : "Windows error " + err + ": " + new Win32Exception(err).Message;
+                return false;
+            }
+            catch (Exception ex) { LastElevationError = ex.GetType().Name + ": " + ex.Message; return false; }
         }
 
         static RegistryKey OpenRoot(bool currentUser)
