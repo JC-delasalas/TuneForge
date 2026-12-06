@@ -69,6 +69,8 @@ These rules are covered by the self-tests (`tfcli.exe selftest`), which run in a
   all-users startup toggle, restore points, DISM, drive health counters, driver export and a
   Program Files install and uninstall.
 - DISM repair and SFC were run for real once (`tools\repair-windows.ps1`) and fixed a flagged component store.
+- A full click-through of the interface in standard mode, including a complete uninstall and leftover
+  removal of a throw-away demo app (`tools\demo-app.ps1`).
 - Not yet run: cleaning real system-wide files, installing a driver update, a full driver backup,
   and uninstalling a real app. Treat the first use of each as a test.
 

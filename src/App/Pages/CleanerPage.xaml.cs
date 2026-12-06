@@ -87,7 +87,7 @@ namespace TuneForge.App.Pages
         {
             CategoryRow row = ((FrameworkElement)sender).DataContext as CategoryRow;
             if (row == null || row.Scan == null) return;
-            if (row.Scan.Availability == CleanAvailability.NeedsAdmin) await Ui.Shell.EnsureAdmin("Cleaning " + row.Name.ToLowerInvariant());
+            if (row.Scan.Availability == CleanAvailability.NeedsAdmin) await Ui.Shell.EnsureAdmin("Cleaning \"" + row.Name + "\"");
             else if (row.Scan.Availability == CleanAvailability.AppRunning)
                 Ui.Shell.ShowToast("Close " + row.Category.BlockingAppName + " completely (check the system tray), then choose Scan again.");
         }

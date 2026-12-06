@@ -462,6 +462,22 @@
         </Setter>
     </Style>
 
+    <!-- A row list that grows to its full height and lets the page around it do the scrolling. -->
+    <Style x:Key="RowListFlat" TargetType="ListBox" BasedOn="{StaticResource RowList}">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ListBox">
+                    <ItemsPresenter/>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+        <Setter Property="ItemsPanel">
+            <Setter.Value>
+                <ItemsPanelTemplate><StackPanel/></ItemsPanelTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <!-- Sidebar navigation -->
     <Style x:Key="NavItem" TargetType="ListBoxItem">
         <Setter Property="Cursor" Value="Hand"/>

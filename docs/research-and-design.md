@@ -177,8 +177,21 @@ DISM `/RestoreHealth` and SFC `/scannow` were then run for real on the build mac
 (`tools\repair-windows.ps1`, 2026-12-06): the repair took 36 minutes, SFC found no integrity
 violations, and the component store now reports no corruption.
 
-Still not exercised: cleaning real system-wide files, installing a driver update, and a full driver
-backup. No real uninstall, leftover removal or app update has been performed
+A click-through of the running interface (2026-12-06, mouse and keyboard driven, window captured with
+`tools\ui-capture.ps1`) exercised every page: navigation, tick boxes, filters, search, sorting, every
+confirmation dialog, the startup toggle (off and back on, confirmed in the registry), the weekly
+schedule (created, checked with schtasks, removed), settings, and a complete uninstall of a
+throw-away demo app (`tools\demo-app.ps1`) through leftover review to the Recycle Bin and a
+registry backup. It found and fixed ten defects that static screenshots had not shown: Flush DNS
+needs administrator rights, Enter confirmed destructive dialogs (Cancel is now the default), the
+grouped Cleaner list overscrolled, the driver list was squeezed by the cards above it, the last
+navigation item was hidden at minimum window height, some Store apps showed technical names,
+leftovers in folders the user owns were wrongly marked "needs administrator", and several wording
+problems.
+
+Still not exercised: cleaning real files (the Clean button was only taken as far as its confirmation),
+installing a driver update, a full driver backup, updating a real app through winget, and uninstalling
+a real app. The interface has only been clicked through in standard mode, not while elevated. No real uninstall, leftover removal or app update has been performed
 on real apps; those paths are covered by tests on throw-away data only.
 
 ### 2.5 Modules

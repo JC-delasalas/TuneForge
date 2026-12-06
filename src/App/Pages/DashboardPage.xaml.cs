@@ -196,7 +196,7 @@ namespace TuneForge.App.Pages
                 List<SoftwareUpdate> ups = await Ui.Bg<List<SoftwareUpdate>>(delegate { string err; List<SoftwareUpdate> l = Winget.ListUpgrades(CancellationToken.None, out err); error = err; return l; });
                 if (error != null) { _updates.Value = "?"; _updates.Caption = error; return; }
                 _updates.Value = ups.Count.ToString();
-                _updates.Caption = ups.Count == 0 ? "Your apps are up to date." : "app update(s) available through winget.";
+                _updates.Caption = ups.Count == 0 ? "Your apps are up to date." : (ups.Count == 1 ? "app update" : "app updates") + " available through winget.";
             }
             catch { _updates.Value = "?"; _updates.Caption = "Could not check"; }
         }

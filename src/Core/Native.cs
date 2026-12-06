@@ -168,6 +168,20 @@ namespace TuneForge.Core
             catch { return null; }
         }
 
+        /// <summary>
+        /// True when this process is allowed to delete the file or folder (it can open it with delete
+        /// access). Nothing is changed. Used to tell "needs administrator" from "you can remove this".
+        /// </summary>
+        public static bool HasDeleteAccess(string path)
+        {
+            try
+            {
+                using (Microsoft.Win32.SafeHandles.SafeFileHandle h = OpenForDelete(path, false))
+                    return !h.IsInvalid;
+            }
+            catch { return false; }
+        }
+
         static Microsoft.Win32.SafeHandles.SafeFileHandle OpenForDelete(string path, bool wantWriteAttributes)
         {
             uint access = DELETE | FILE_READ_ATTRIBUTES | (wantWriteAttributes ? FILE_WRITE_ATTRIBUTES : 0);

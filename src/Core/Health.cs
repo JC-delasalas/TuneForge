@@ -265,14 +265,14 @@ namespace TuneForge.Core
                     try
                     {
                         List<Dictionary<string, object>> r = Wmi.Query(StorageScope, AssociatorsQuery(Wmi.Str(d, "ObjectId")));
-                        log.Add(name + ": association query returned " + r.Count + " row(s)" + (r.Count > 0 ? ", temperature " + Wmi.Long(r[0], "Temperature") + ", wear " + Wmi.Long(r[0], "Wear") + ", hours " + Wmi.Long(r[0], "PowerOnHours") : ""));
+                        log.Add(name + ": association query returned " + r.Count + " rows" + (r.Count > 0 ? ", temperature " + Wmi.Long(r[0], "Temperature") + ", wear " + Wmi.Long(r[0], "Wear") + ", hours " + Wmi.Long(r[0], "PowerOnHours") : ""));
                     }
                     catch (Exception ex) { log.Add(name + ": association query failed: " + ex.Message); }
                 }
                 try
                 {
                     List<Dictionary<string, object>> all = Wmi.Query(StorageScope, "SELECT * FROM MSFT_StorageReliabilityCounter");
-                    log.Add("direct query returned " + all.Count + " row(s)");
+                    log.Add("direct query returned " + all.Count + " rows");
                     foreach (Dictionary<string, object> c in all) log.Add("  DeviceId '" + Wmi.Str(c, "DeviceId") + "', temperature " + Wmi.Long(c, "Temperature") + ", wear " + Wmi.Long(c, "Wear") + ", hours " + Wmi.Long(c, "PowerOnHours"));
                 }
                 catch (Exception ex) { log.Add("direct query failed: " + ex.Message); }
@@ -405,8 +405,8 @@ namespace TuneForge.Core
                 bool av = Wmi.Bool(d, "AntivirusEnabled"), rt = Wmi.Bool(d, "RealTimeProtectionEnabled");
                 long sigAge = Wmi.Long(d, "AntivirusSignatureAge"), scanAge = Wmi.Long(d, "QuickScanAge");
                 string detail = "Microsoft Defender antivirus: " + (av ? "on" : "off") + "\nReal-time protection: " + (rt ? "on" : "off") +
-                                "\nDefinitions: " + sigAge + " day(s) old" +
-                                (scanAge >= 0 && scanAge < 100000 ? "\nLast quick scan: " + scanAge + " day(s) ago" : "\nLast quick scan: never recorded");
+                                "\nDefinitions: " + (sigAge == 0 ? "updated today" : Fmt.Count((int)sigAge, "day") + " old") +
+                                (scanAge >= 0 && scanAge < 100000 ? "\nLast quick scan: " + (scanAge == 0 ? "today" : Fmt.Count((int)scanAge, "day") + " ago") : "\nLast quick scan: never recorded");
                 if (others.Count > 0) detail += "\nAlso active: " + string.Join(", ", others.ToArray());
                 HealthResult res;
                 if (av && rt)
@@ -471,7 +471,7 @@ namespace TuneForge.Core
             if (list.Count == 0) return R("devices", "Devices", HealthStatus.Ok, "All devices are working", "", 0);
             List<string> parts = new List<string>();
             foreach (ProblemDevice d in list) parts.Add(d.Name + ": " + d.ErrorText);
-            HealthResult r = R("devices", "Devices", HealthStatus.Warning, list.Count + " device(s) report a problem", string.Join("\n", parts.ToArray()), Math.Min(12, 4 * list.Count));
+            HealthResult r = R("devices", "Devices", HealthStatus.Warning, Fmt.Count(list.Count, "device") + (list.Count == 1 ? " reports a problem" : " report a problem"), string.Join("\n", parts.ToArray()), Math.Min(12, 4 * list.Count));
             return Fix(r, "Open Device Manager", "devmgmt.msc");
         }
 

@@ -1,14 +1,8 @@
 <UserControl x:Class="TuneForge.App.Pages.DriversPage"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <Grid Margin="30,24,24,18">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="*"/>
-        </Grid.RowDefinitions>
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+        <StackPanel Margin="30,24,24,18">
 
         <Grid>
             <StackPanel>
@@ -70,7 +64,7 @@
                         <TextBlock x:Name="DeviceText" Style="{StaticResource Body}" FontSize="13" Margin="8,0,0,0" Text="Checking devices…"/>
                     </StackPanel>
                     <TextBlock x:Name="DeviceDetail" Style="{StaticResource Dim}" FontSize="12" Margin="0,6,0,0"/>
-                    <TextBlock x:Name="InventoryText" Style="{StaticResource Dim}" FontSize="12" Margin="0,6,0,0"/>
+                    <TextBlock x:Name="InventoryText" Style="{StaticResource Dim}" FontSize="12" Margin="0,6,0,0" Text="Reading the installed drivers. This takes about 15 seconds…"/>
                 </StackPanel>
             </Border>
             <Border Grid.Column="2" Style="{StaticResource CardBox}" Padding="18,14">
@@ -111,7 +105,9 @@
             </StackPanel>
             <TextBox x:Name="SearchBox" Grid.Column="2" Style="{StaticResource Search}" Tag="Search devices" TextChanged="OnSearchChanged"/>
         </Grid>
-        <ListBox x:Name="DriverList" Grid.Row="4" Style="{StaticResource RowList}">
+        <ProgressBar x:Name="Busy" IsIndeterminate="True" Height="3" Margin="0,0,0,6" Visibility="Hidden"/>
+        <!-- The whole page scrolls as one, so the driver list is never squeezed by the cards above it. -->
+        <ListBox x:Name="DriverList" Style="{StaticResource RowListFlat}">
             <ListBox.ItemTemplate>
                 <DataTemplate>
                     <Grid>
@@ -130,6 +126,6 @@
                 </DataTemplate>
             </ListBox.ItemTemplate>
         </ListBox>
-        <ProgressBar x:Name="Busy" Grid.Row="4" IsIndeterminate="True" Height="3" VerticalAlignment="Top" Visibility="Hidden"/>
-    </Grid>
+        </StackPanel>
+    </ScrollViewer>
 </UserControl>

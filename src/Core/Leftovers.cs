@@ -162,7 +162,7 @@ namespace TuneForge.Core
                                 if (!SafePath.CanRemoveLeftover(f)) continue;
                                 Leftover l = new Leftover();
                                 l.Kind = LeftoverKind.File; l.Path = f; l.Score = 7; l.Reason = "Start Menu shortcut named after the app";
-                                l.RequiresAdmin = !SafePath.IsUnder(f, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+                                l.RequiresAdmin = !Native.HasDeleteAccess(f); // decided by real permissions, not by location
                                 try { l.Size = new FileInfo(f).Length; } catch { }
                                 AddUnique(found, l);
                             }
@@ -251,7 +251,7 @@ namespace TuneForge.Core
             l.Kind = LeftoverKind.Folder; l.Path = dir; l.Score = score; l.IsInstallFolder = installFolder;
             l.Reason = reason + (notes.Count > 0 ? " (" + string.Join(", ", notes.ToArray()) + ")" : "");
             l.Size = SafePath.DirectorySize(dir, 20000);
-            l.RequiresAdmin = !SafePath.IsUnder(dir, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+            l.RequiresAdmin = !Native.HasDeleteAccess(dir); // decided by real permissions, not by location
             AddUnique(found, l);
         }
 

@@ -143,7 +143,7 @@ namespace TuneForge.App.Pages
             }
             AppList.ItemsSource = _rows;
             Summary.Text = source.Count + (store ? " Store apps" : " desktop apps") + (total > 0 ? ", about " + Fmt.Bytes(total) + " reported" : "") +
-                           ". Each app's own uninstaller runs first; you review leftovers before anything is removed.";
+                           (store ? ". Removing one takes it off your account; you can reinstall it from the Microsoft Store." : ". Each app's own uninstaller runs first; you review leftovers before anything is removed.");
             UpdateBatchButton();
         }
 
@@ -266,7 +266,7 @@ namespace TuneForge.App.Pages
             int preselected = 0;
             foreach (LeftoverRow r in rows) if (r.Selected) preselected++;
             LeftoverTitle.Text = "Leftovers from " + name;
-            LeftoverIntro.Text = rows.Count + " item(s) were left behind, " + preselected + " ticked for you. Only very likely leftovers are ticked, and nothing is ticked for an app that may still be installed. Untick anything you want to keep.";
+            LeftoverIntro.Text = Fmt.Count(rows.Count, "item") + (rows.Count == 1 ? " was" : " were") + " left behind, " + preselected + " ticked for you. Only very likely leftovers are ticked, and nothing is ticked for an app that may still be installed. Untick anything you want to keep.";
             LeftoverList.ItemsSource = _leftovers;
             AppsView.Visibility = Visibility.Collapsed;
             LeftoverView.Visibility = Visibility.Visible;
@@ -283,7 +283,7 @@ namespace TuneForge.App.Pages
             List<Leftover> chosen = new List<Leftover>();
             foreach (LeftoverRow r in _leftovers) if (r.Selected && r.CanSelect) chosen.Add(r.Item);
             if (chosen.Count == 0) { Ui.Shell.ShowToast("Nothing is selected."); return; }
-            if (!await Ui.Shell.Confirm("Remove " + chosen.Count + " leftover item(s)?",
+            if (!await Ui.Shell.Confirm("Remove " + Fmt.Count(chosen.Count, "leftover item") + "?",
                 "Files and folders go to the Recycle Bin. Registry keys are backed up to a .reg file in TuneForge's Backups folder before removal.", "Remove", true)) return;
 
             RemoveLeftoversButton.IsEnabled = false;
@@ -295,7 +295,7 @@ namespace TuneForge.App.Pages
             if (result == null) return;
 
             OnLeftoverCloseClick(null, null);
-            string text = "Removed " + result.Removed + " item(s).";
+            string text = "Removed " + Fmt.Count(result.Removed, "item") + ".";
             if (result.Failed > 0) text += " " + result.Failed + " could not be removed" + (result.Errors.Count > 0 ? ": " + result.Errors[0] : ".");
             if (result.BackupFile != null) text += " Registry backup saved in " + AppPaths.BackupDir + ".";
             Ui.Shell.ShowToast(text);

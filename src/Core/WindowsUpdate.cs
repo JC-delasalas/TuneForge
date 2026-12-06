@@ -107,7 +107,7 @@ namespace TuneForge.Core
                 coll.Add(u);
             }
 
-            if (status != null) status("Downloading " + updates.Count + " update(s) from Windows Update...");
+            if (status != null) status("Downloading " + Fmt.Count(updates.Count, "update") + " from Windows Update...");
             dynamic downloader = Session().CreateUpdateDownloader();
             downloader.Updates = coll;
             downloader.Download();

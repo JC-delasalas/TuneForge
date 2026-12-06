@@ -74,13 +74,8 @@ namespace TuneForge.App.Pages
 
         void OnBrowseClick(object sender, RoutedEventArgs e)
         {
-            // Windows' own folder picker (the classic one is the only folder dialog available to .NET Framework).
-            using (System.Windows.Forms.FolderBrowserDialog dlg = new System.Windows.Forms.FolderBrowserDialog())
-            {
-                dlg.Description = "Choose a folder TuneForge must never clean";
-                dlg.ShowNewFolderButton = false;
-                if (dlg.ShowDialog() == System.Windows.Forms.DialogResult.OK) PathBox.Text = dlg.SelectedPath;
-            }
+            string chosen = FolderPicker.Pick(Ui.Shell, "Choose a folder TuneForge must never clean");
+            if (chosen != null) PathBox.Text = chosen;
         }
 
         void OnRemoveClick(object sender, RoutedEventArgs e)

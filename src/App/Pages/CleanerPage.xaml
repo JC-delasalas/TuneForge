@@ -1,4 +1,4 @@
-<UserControl x:Class="TuneForge.App.Pages.CleanerPage"
+﻿<UserControl x:Class="TuneForge.App.Pages.CleanerPage"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <UserControl.Resources>
@@ -44,7 +44,10 @@
             </Grid>
         </Border>
 
-        <ListBox Grid.Row="2" Style="{StaticResource RowList}" ItemsSource="{Binding Source={StaticResource Grouped}}">
+        <ListBox Grid.Row="2" Style="{StaticResource RowList}" ItemsSource="{Binding Source={StaticResource Grouped}}" ScrollViewer.CanContentScroll="False">
+            <ListBox.ItemsPanel>
+                <ItemsPanelTemplate><StackPanel/></ItemsPanelTemplate>
+            </ListBox.ItemsPanel>
             <ListBox.GroupStyle>
                 <GroupStyle>
                     <GroupStyle.HeaderTemplate>

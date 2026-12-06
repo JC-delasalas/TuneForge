@@ -79,7 +79,7 @@ namespace TuneForge.App.Pages
         {
             int sel = 0;
             foreach (UpdateRow r in _rows) if (r.Selected) sel++;
-            if (_rows.Count > 0) StatusLine.Text = _rows.Count + " update(s) available, " + sel + " selected";
+            if (_rows.Count > 0) StatusLine.Text = Fmt.Count(_rows.Count, "update") + " available, " + sel + " selected";
             UpdateButton.IsEnabled = !_busy && sel > 0;
         }
 
@@ -95,7 +95,7 @@ namespace TuneForge.App.Pages
             List<UpdateRow> chosen = new List<UpdateRow>();
             foreach (UpdateRow r in _rows) if (r.Selected && r.CanSelect) chosen.Add(r);
             if (chosen.Count == 0) return;
-            if (!await Ui.Shell.Confirm("Update " + chosen.Count + " app(s)?",
+            if (!await Ui.Shell.Confirm("Update " + Fmt.Count(chosen.Count, "app") + "?",
                 "winget downloads each installer from the publisher, verifies it, and installs it silently. Apps being updated may close. " +
                 "Windows may ask for permission for apps installed for all users. By continuing you accept each app's license terms.", "Update", false)) return;
 

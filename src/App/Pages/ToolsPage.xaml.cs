@@ -34,7 +34,7 @@ namespace TuneForge.App.Pages
             actions.Add(Make(0, "restore", "Create a restore point", "A snapshot of system settings and drivers you can roll back to from Windows recovery.", "SystemRestore.CreateRestorePoint (MODIFY_SETTINGS)", "Create", true));
             actions.Add(Make(1, "components", "Clean up Windows components", "Removes superseded versions of Windows components after updates. Often frees 1 to 4 GB. Never uses /ResetBase.", "Dism /Online /Cleanup-Image /StartComponentCleanup", "Clean up", true));
             actions.Add(Make(2, "optimize", "Optimize drive C:", "Runs Windows' own optimizer: TRIM for SSDs, defragment for hard disks. Windows already does this weekly.", "defrag C: /O", "Optimize", true));
-            actions.Add(Make(3, "dns", "Flush the DNS cache", "Clears cached website addresses. Helps when a site moved and will not load.", "ipconfig /flushdns", "Flush", false));
+            actions.Add(Make(3, "dns", "Flush the DNS cache", "Clears cached website addresses. Helps when a site moved and will not load.", "ipconfig /flushdns", "Flush", true));
             Actions.ItemsSource = actions;
 
             List<KeyValue> shortcuts = new List<KeyValue>();
@@ -112,7 +112,7 @@ namespace TuneForge.App.Pages
         {
             string key = (string)((Button)sender).Tag;
             if (_busy) { Ui.Shell.ShowToast("Another tool is still running."); return; }
-            bool needsAdmin = key != "dns";
+            bool needsAdmin = true; // every action here changes system-wide state, including the DNS flush
             if (needsAdmin && !await Ui.Shell.EnsureAdmin("This tool")) return;
             if (key == "components" && !await Ui.Shell.Confirm("Clean up Windows components?",
                 "DISM removes old component versions that newer updates replaced. It can take 5 to 20 minutes. Already-installed updates stay removable.", "Clean up", false)) return;

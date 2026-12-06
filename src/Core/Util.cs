@@ -31,6 +31,12 @@ namespace TuneForge.Core
             return v.ToString(v >= 100 ? "0" : (v >= 10 ? "0.0" : "0.00")) + " " + units[u];
         }
 
+        /// <summary>"1 file", "3 files": a count with the right singular or plural word.</summary>
+        public static string Count(int n, string singular, string plural = null)
+        {
+            return n.ToString("N0") + " " + (n == 1 ? singular : (plural ?? singular + "s"));
+        }
+
         public static string Span(TimeSpan t)
         {
             if (t.TotalDays >= 1) return (int)t.TotalDays + "d " + t.Hours + "h";

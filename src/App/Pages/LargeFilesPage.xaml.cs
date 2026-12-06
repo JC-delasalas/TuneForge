@@ -149,7 +149,7 @@ namespace TuneForge.App.Pages
             string names = "";
             for (int i = 0; i < chosen.Count && i < 6; i++) names += "\n• " + chosen[i].Name;
             if (chosen.Count > 6) names += "\n• and " + (chosen.Count - 6) + " more";
-            if (!await Ui.Shell.Confirm("Move " + chosen.Count + " file(s) to the Recycle Bin?",
+            if (!await Ui.Shell.Confirm("Move " + Fmt.Count(chosen.Count, "file") + " to the Recycle Bin?",
                 "These are your own files, " + Fmt.Bytes(bytes) + " in total. They stay in the Recycle Bin until you empty it, so you can restore them. " +
                 "If a file is too big for the Recycle Bin, Windows will ask you before deleting it." + names, "Move to Recycle Bin", true)) return;
 
@@ -163,7 +163,7 @@ namespace TuneForge.App.Pages
             {
                 _rows.RemoveAll(delegate(LargeFileRow r) { return !File.Exists(r.Path); });
                 FileList.ItemsSource = null; FileList.ItemsSource = _rows;
-                Ui.Shell.ShowToast("Moved " + result.Moved + " file(s), " + Fmt.Bytes(result.Bytes) + ", to the Recycle Bin." +
+                Ui.Shell.ShowToast("Moved " + Fmt.Count(result.Moved, "file") + ", " + Fmt.Bytes(result.Bytes) + ", to the Recycle Bin." +
                                    (result.Refused.Count > 0 ? " " + result.Refused.Count + " could not be moved and were left in place." : ""));
             }
             UpdateSelection();

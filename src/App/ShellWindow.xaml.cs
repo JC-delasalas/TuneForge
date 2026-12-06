@@ -138,7 +138,7 @@ namespace TuneForge.App
             if (Elevation.IsElevated) return true;
             string msg = (string.IsNullOrEmpty(what) ? "" : what + " needs administrator rights.\n\n") +
                          "TuneForge will close and reopen as administrator. Windows will ask you to confirm.";
-            if (!await Confirm("Restart as administrator?", msg, "Restart", false)) return false;
+            if (!await Confirm("Restart as administrator?", msg, "Restart", false, true)) return false; // Windows asks again before anything happens
             string exe = Assembly.GetEntryAssembly().Location;
             if (Elevation.RelaunchElevated(exe, "--page " + (CurrentPage ?? "dashboard"))) Application.Current.Shutdown();
             else ShowToast("Administrator access was not granted.");
@@ -146,7 +146,11 @@ namespace TuneForge.App
         }
 
         // ---------------- Dialog ----------------
-        public Task<bool> Confirm(string title, string message, string okText, bool danger)
+        /// <param name="enterConfirms">
+        /// False (the default) makes Cancel the button Enter presses, so a stray key press can never delete,
+        /// uninstall or update anything. True only for harmless prompts.
+        /// </param>
+        public Task<bool> Confirm(string title, string message, string okText, bool danger, bool enterConfirms = false)
         {
             if (_dialog != null) _dialog.TrySetResult(false);
             _dialog = new TaskCompletionSource<bool>();
@@ -157,14 +161,16 @@ namespace TuneForge.App
             DialogCancel.Visibility = Visibility.Visible;
             DialogLayer.Visibility = Visibility.Visible;
             DialogLayer.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(120)));
-            DialogOk.Focus();
+            DialogOk.IsDefault = enterConfirms;
+            DialogCancel.IsDefault = !enterConfirms;
+            if (enterConfirms) DialogOk.Focus(); else DialogCancel.Focus();
             return _dialog.Task;
         }
 
         /// <summary>Information-only dialog with a single button.</summary>
         public Task Inform(string title, string message)
         {
-            Task<bool> t = Confirm(title, message, "OK", false);
+            Task<bool> t = Confirm(title, message, "OK", false, true);
             DialogCancel.Visibility = Visibility.Collapsed;
             return t;
         }

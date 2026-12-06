@@ -74,22 +74,20 @@ namespace TuneForge.App.Pages
                 else
                 {
                     DeviceGlyph.Text = ""; DeviceGlyph.Foreground = Ui.Res("Warn");
-                    DeviceText.Text = problems.Count + " device(s) report a problem";
+                    DeviceText.Text = Fmt.Count(problems.Count, "device") + (problems.Count == 1 ? " reports a problem" : " report a problem");
                     List<string> lines = new List<string>();
                     foreach (ProblemDevice p in problems) lines.Add(p.Name + ": " + p.ErrorText);
                     DeviceDetail.Text = string.Join("\n", lines.ToArray());
                 }
 
                 _drivers = await Ui.Bg<List<DriverInfo>>(DriverInventory.List);
-                int vendor = 0; DriverInfo oldest = null;
+                int vendor = 0;
                 foreach (DriverInfo d in _drivers)
                 {
                     if (d.IsMicrosoft) continue;
                     vendor++;
-                    if (d.Date != null && d.Date.Value.Year >= 2006 && (oldest == null || d.Date < oldest.Date)) oldest = d;
                 }
-                InventoryText.Text = _drivers.Count + " drivers installed, " + vendor + " from hardware vendors." +
-                                     (oldest != null ? " Oldest vendor driver: " + oldest.DeviceName + " (" + oldest.DateText + "). An old date alone is not a problem." : "");
+                InventoryText.Text = _drivers.Count + " drivers installed, " + vendor + " from hardware vendors. A driver that works does not need updating just because it is old.";
                 ApplyFilter();
             }
             catch (Exception ex) { Ui.Shell.ShowToast("Could not read drivers: " + ex.Message); }
@@ -138,7 +136,7 @@ namespace TuneForge.App.Pages
                 }
                 else
                 {
-                    UpdatesTitle.Text = found.Count + " driver update(s) available from Windows Update";
+                    UpdatesTitle.Text = Fmt.Count(found.Count, "driver update") + " available from Windows Update";
                     UpdatesNote.Text = "A restore point is created before installing, so a bad driver can be rolled back.";
                     InstallButton.Visibility = Visibility.Visible;
                 }
@@ -163,7 +161,7 @@ namespace TuneForge.App.Pages
             foreach (DriverUpdateRow r in _updates) if (r.Selected) chosen.Add(r.Update);
             if (chosen.Count == 0) { Ui.Shell.ShowToast("Select at least one update."); return; }
             if (!await Ui.Shell.EnsureAdmin("Installing drivers")) return;
-            if (!await Ui.Shell.Confirm("Install " + chosen.Count + " driver update(s)?",
+            if (!await Ui.Shell.Confirm("Install " + Fmt.Count(chosen.Count, "driver update") + "?",
                 "TuneForge first asks Windows for a restore point, then downloads and installs the selected drivers from Windows Update. " +
                 "Your screen may flicker or the network may drop briefly. Save your work first.", "Install", false)) return;
 
