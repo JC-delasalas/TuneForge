@@ -223,8 +223,10 @@ and the app's Restart as administrator button raised it within 0.7 seconds. Both
 unanswered and timed out, after which the installer reported the refusal and the app carried on.
 The installer was then run normally again and the prompt answered Yes: it finished in 4 seconds and
 the files in Program Files are byte-identical to the fixed build, whose 132 self-tests also pass
-when run from the installed copy. Not yet verified: answering Yes after the app's Restart as
-administrator button.
+when run from the installed copy. Finally the installed app's Restart as administrator button was
+pressed and the prompt answered Yes: the standard copy closed, and the copy that opened has an
+elevated token, shows "Administrator" in the sidebar and reopened on the page the button was
+pressed from (Tools).
 
 ### 2.5 Modules
 

@@ -73,7 +73,7 @@ These rules are covered by the self-tests (`tfcli.exe selftest`), which run in a
   removal of a throw-away demo app (`tools\demo-app.ps1`).
 - The installer and the app's "Restart as administrator" both raise the Windows permission prompt
   (an earlier build was refused by Windows before the prompt; see section 2.4.3 of the design notes).
-  The installer has been run this way to completion; in the app the prompt has not yet been answered Yes.
+  Both have been run to completion: the installer installed, and the app reopened as administrator on the same page.
 - Not yet run: cleaning real system-wide files, installing a driver update, a full driver backup,
   and uninstalling a real app. Treat the first use of each as a test.
 
