@@ -1,0 +1,135 @@
+<UserControl x:Class="TuneForge.App.Pages.DriversPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid Margin="30,24,24,18">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <Grid>
+            <StackPanel>
+                <TextBlock Text="Drivers" Style="{StaticResource H1}"/>
+                <TextBlock x:Name="Summary" Style="{StaticResource Dim}" FontSize="13" Margin="0,4,0,0" MaxWidth="640" HorizontalAlignment="Left"
+                           Text="Driver updates here come only from Windows Update: signed, tested by Microsoft and matched to your hardware. No third-party driver databases."/>
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top">
+                <Button x:Name="BackupButton" Style="{StaticResource Btn}" Content="Back up drivers" Click="OnBackupClick"/>
+                <Button x:Name="CheckButton" Style="{StaticResource BtnPrimary}" Content="Check Windows Update" Margin="10,0,0,0" Click="OnCheckClick"/>
+            </StackPanel>
+        </Grid>
+
+        <!-- Updates found -->
+        <Border x:Name="UpdatesCard" Grid.Row="1" Style="{StaticResource CardBox}" Margin="0,16,0,0" Visibility="Collapsed">
+            <StackPanel>
+                <Grid>
+                    <StackPanel>
+                        <TextBlock x:Name="UpdatesTitle" Style="{StaticResource H2}"/>
+                        <TextBlock x:Name="UpdatesNote" Style="{StaticResource Dim}" Margin="0,3,0,0"/>
+                    </StackPanel>
+                    <Button x:Name="InstallButton" Style="{StaticResource BtnPrimary}" Content="Install selected" HorizontalAlignment="Right" VerticalAlignment="Top" Click="OnInstallClick" Visibility="Collapsed"/>
+                </Grid>
+                <ProgressBar x:Name="UpdateBusy" IsIndeterminate="True" Height="3" Margin="0,10,0,0" Visibility="Collapsed"/>
+                <ItemsControl x:Name="UpdateList" Margin="0,8,0,0">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Grid Margin="0,8,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <CheckBox Style="{StaticResource Check}" IsChecked="{Binding Selected, Mode=TwoWay}"/>
+                                <StackPanel Grid.Column="1" Margin="14,0,12,0">
+                                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="13" TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock Text="{Binding SubLine}" Style="{StaticResource Dim}" FontSize="12" Margin="0,2,0,0"/>
+                                </StackPanel>
+                                <TextBlock Grid.Column="2" Text="{Binding SizeText}" Style="{StaticResource Dim}" VerticalAlignment="Center"/>
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </Border>
+
+        <!-- Official tools + problems -->
+        <Grid Grid.Row="2" Margin="0,12,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="12"/>
+                <ColumnDefinition Width="1.25*"/>
+            </Grid.ColumnDefinitions>
+            <Border Style="{StaticResource CardBox}" Padding="18,14">
+                <StackPanel>
+                    <TextBlock Text="Device status" Style="{StaticResource H2}"/>
+                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                        <TextBlock x:Name="DeviceGlyph" Style="{StaticResource Icon}" FontSize="14" Text="&#xE73E;" Foreground="{StaticResource Ok}"/>
+                        <TextBlock x:Name="DeviceText" Style="{StaticResource Body}" FontSize="13" Margin="8,0,0,0" Text="Checking devices…"/>
+                    </StackPanel>
+                    <TextBlock x:Name="DeviceDetail" Style="{StaticResource Dim}" FontSize="12" Margin="0,6,0,0"/>
+                    <TextBlock x:Name="InventoryText" Style="{StaticResource Dim}" FontSize="12" Margin="0,6,0,0"/>
+                </StackPanel>
+            </Border>
+            <Border Grid.Column="2" Style="{StaticResource CardBox}" Padding="18,14">
+                <StackPanel>
+                    <TextBlock Text="Official tools for this PC" Style="{StaticResource H2}"/>
+                    <TextBlock Style="{StaticResource Dim}" FontSize="12" Margin="0,3,0,0" Text="For BIOS, firmware and the newest graphics drivers, use the manufacturer's own tool. Links open the official site."/>
+                    <ItemsControl x:Name="Tools" Margin="0,4,0,0">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Grid Margin="0,7,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="13"/>
+                                        <TextBlock Text="{Binding Why}" Style="{StaticResource Dim}" FontSize="11.5"/>
+                                    </StackPanel>
+                                    <Button Grid.Column="1" Style="{StaticResource BtnGhost}" Content="Open site  &#x203A;" Tag="{Binding Url}" FontSize="12" Click="OnToolClick" ToolTip="{Binding Url}"/>
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <!-- Installed drivers -->
+        <Grid Grid.Row="3" Margin="0,16,0,10">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition/>
+                <ColumnDefinition Width="260"/>
+            </Grid.ColumnDefinitions>
+            <StackPanel Orientation="Horizontal">
+                <RadioButton x:Name="FilterVendor" Style="{StaticResource Chip}" Content="Hardware vendor drivers" IsChecked="True" Checked="OnFilterChanged"/>
+                <RadioButton x:Name="FilterAll" Style="{StaticResource Chip}" Content="All drivers" Checked="OnFilterChanged"/>
+            </StackPanel>
+            <TextBox x:Name="SearchBox" Grid.Column="2" Style="{StaticResource Search}" Tag="Search devices" TextChanged="OnSearchChanged"/>
+        </Grid>
+        <ListBox x:Name="DriverList" Grid.Row="4" Style="{StaticResource RowList}">
+            <ListBox.ItemTemplate>
+                <DataTemplate>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition/>
+                            <ColumnDefinition Width="170"/>
+                            <ColumnDefinition Width="96"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Margin="2,0,12,0">
+                            <TextBlock Text="{Binding DeviceName}" FontWeight="SemiBold" FontSize="13" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock Text="{Binding SubLine}" Style="{StaticResource Dim}" FontSize="12" Margin="0,2,0,0" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
+                        </StackPanel>
+                        <TextBlock Grid.Column="1" Text="{Binding Version}" FontFamily="{StaticResource MonoFont}" FontSize="12" VerticalAlignment="Center" HorizontalAlignment="Right"/>
+                        <TextBlock Grid.Column="2" Text="{Binding DateText}" Style="{StaticResource Dim}" VerticalAlignment="Center" HorizontalAlignment="Right"/>
+                    </Grid>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+        <ProgressBar x:Name="Busy" Grid.Row="4" IsIndeterminate="True" Height="3" VerticalAlignment="Top" Visibility="Hidden"/>
+    </Grid>
+</UserControl>

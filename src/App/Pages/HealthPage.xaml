@@ -1,0 +1,61 @@
+<UserControl x:Class="TuneForge.App.Pages.HealthPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+        <StackPanel Margin="30,24,24,24">
+            <Grid>
+                <StackPanel>
+                    <TextBlock Text="Health check" Style="{StaticResource H1}"/>
+                    <TextBlock x:Name="Summary" Style="{StaticResource Dim}" FontSize="13" Margin="0,4,0,0" Text="Checks drives, security, updates, stability and devices. Read-only."/>
+                </StackPanel>
+                <Button x:Name="RunButton" Style="{StaticResource BtnPrimary}" Content="Run checks" HorizontalAlignment="Right" VerticalAlignment="Center" Click="OnRunClick"/>
+            </Grid>
+            <ProgressBar x:Name="Busy" IsIndeterminate="True" Height="3" Margin="0,14,0,0" Visibility="Hidden"/>
+
+            <ItemsControl x:Name="Results" Margin="0,8,0,0">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Border Style="{StaticResource CardBox}" Padding="16,13" Margin="0,0,0,7">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <Border Width="30" Height="30" CornerRadius="15" Background="{StaticResource Raised}" VerticalAlignment="Top">
+                                    <TextBlock Text="{Binding Glyph}" Foreground="{Binding Brush}" Style="{StaticResource Icon}" FontSize="14" HorizontalAlignment="Center"/>
+                                </Border>
+                                <StackPanel Grid.Column="1" Margin="14,0,12,0">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="13.5"/>
+                                        <TextBlock Text="{Binding Summary}" Style="{StaticResource Body}" FontSize="13" Foreground="{Binding SummaryBrush}" Margin="12,0,0,0" TextWrapping="NoWrap"/>
+                                    </StackPanel>
+                                    <TextBlock Text="{Binding Detail}" Style="{StaticResource Dim}" FontSize="12" Margin="0,4,0,0" Visibility="{Binding DetailVisibility}" LineHeight="17"/>
+                                </StackPanel>
+                                <Button Grid.Column="2" Style="{StaticResource BtnGhost}" Content="{Binding FixLabel}" Tag="{Binding FixTarget}" Visibility="{Binding FixVisibility}"
+                                        FontSize="12" VerticalAlignment="Top" Click="OnFixClick"/>
+                            </Grid>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
+            <!-- Integrity tools -->
+            <Border Style="{StaticResource CardBox}" Margin="0,10,0,0">
+                <StackPanel>
+                    <TextBlock Text="Windows system files" Style="{StaticResource H2}"/>
+                    <TextBlock Style="{StaticResource Dim}" Margin="0,4,0,0"
+                               Text="Uses Windows' own DISM and System File Checker. Run the quick check first. Repair only if a check reports corruption: DISM fixes the component store, then SFC replaces damaged system files. These need administrator rights and can take 10 to 30 minutes."/>
+                    <WrapPanel Margin="0,12,0,0">
+                        <Button Style="{StaticResource Btn}" Content="Quick check" Tag="check" Margin="0,0,8,6" Click="OnIntegrityClick"/>
+                        <Button Style="{StaticResource Btn}" Content="Full component scan" Tag="scan" Margin="0,0,8,6" Click="OnIntegrityClick"/>
+                        <Button Style="{StaticResource Btn}" Content="Verify system files" Tag="sfc" Margin="0,0,8,6" Click="OnIntegrityClick"/>
+                        <Button Style="{StaticResource Btn}" Content="Repair Windows files" Tag="repair" Margin="0,0,8,6" Click="OnIntegrityClick"/>
+                        <Button x:Name="CancelButton" Style="{StaticResource BtnGhost}" Content="Cancel" Margin="0,0,8,6" Visibility="Collapsed" Click="OnCancelClick"/>
+                    </WrapPanel>
+                    <TextBox x:Name="Output" Style="{StaticResource Console}" Height="190" Margin="0,8,0,0" Visibility="Collapsed"/>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

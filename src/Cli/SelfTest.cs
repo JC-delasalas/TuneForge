@@ -1,0 +1,414 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Threading;
+using Microsoft.Win32;
+using TuneForge.Core;
+
+namespace TuneForge.Cli
+{
+    /// <summary>
+    /// Engine self-tests. Everything destructive runs inside a throw-away sandbox folder and a
+    /// throw-away registry key created by the test itself.
+    /// </summary>
+    static class SelfTest
+    {
+        static int _pass, _fail;
+
+        static void Check(bool ok, string what)
+        {
+            if (ok) { _pass++; Console.WriteLine("  ok    " + what); }
+            else { _fail++; Console.WriteLine("  FAIL  " + what); }
+        }
+
+        public static int Run(bool withRecycle)
+        {
+            _pass = 0; _fail = 0;
+            string sandbox = Path.Combine(SafePath.UserTemp, "tf-selftest-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+            Directory.CreateDirectory(sandbox);
+            AppPaths.HistoryFileOverride = Path.Combine(sandbox, "history.log");
+            try
+            {
+                Section("Safety guard", SafetyGuard, sandbox);
+                Section("Cleaner engine (sandbox)", CleanerSandbox, sandbox);
+                Section("Command parsing", CommandParsing, sandbox);
+                Section("winget table parser", WingetParser, sandbox);
+                Section("Leftover scanner (sandbox app)", delegate(string s) { LeftoverSandbox(s, withRecycle); }, sandbox);
+                Section("Startup toggle (throw-away entry)", StartupToggle, sandbox);
+                Section("History log", HistoryLog, sandbox);
+                Section("Live read-only probes", LiveProbes, sandbox);
+            }
+            finally
+            {
+                try { Directory.Delete(sandbox, true); } catch { }
+            }
+            Console.WriteLine();
+            Console.WriteLine(_fail == 0 ? "ALL " + _pass + " CHECKS PASSED" : _fail + " FAILED, " + _pass + " passed");
+            return _fail == 0 ? 0 : 1;
+        }
+
+        static void Section(string name, Action<string> body, string sandbox)
+        {
+            Console.WriteLine();
+            Console.WriteLine(name);
+            try { body(sandbox); }
+            catch (Exception ex) { Check(false, "unexpected exception: " + ex.Message); }
+        }
+
+        static void Touch(string path, int ageHours)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            File.WriteAllText(path, new string('x', 1000));
+            DateTime t = DateTime.UtcNow.AddHours(-ageHours);
+            File.SetCreationTimeUtc(path, t);
+            File.SetLastWriteTimeUtc(path, t);
+        }
+
+        // ------------------------------------------------------------------
+        static void SafetyGuard(string sandbox)
+        {
+            string win = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+            string pf = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+            string profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            string docs = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+
+            Check(!SafePath.IsValidCleanRoot(@"C:\"), "drive root is not a valid cleaning root");
+            Check(!SafePath.IsValidCleanRoot(win), "Windows folder is not a valid cleaning root");
+            Check(!SafePath.IsValidCleanRoot(Path.Combine(win, "WinSxS", "Temp")), "nothing under WinSxS can be a cleaning root");
+            Check(!SafePath.IsValidCleanRoot(Path.Combine(win, "Installer")), "Windows\\Installer is refused");
+            Check(!SafePath.IsValidCleanRoot(Path.Combine(win, "System32", "config")), "System32 is refused");
+            Check(!SafePath.IsValidCleanRoot(Path.Combine(docs, "Projects")), "Documents is refused");
+            Check(!SafePath.IsValidCleanRoot(@"\\server\share\temp"), "network paths are refused");
+            Check(!SafePath.IsValidCleanRoot(@"relative\temp"), "relative paths are refused");
+            Check(!SafePath.IsValidCleanRoot(@"C:temp\cache"), "drive-relative paths are refused");
+            Check(!SafePath.IsValidCleanRoot(@"\temp\cache"), "root-relative paths are refused");
+            Check(!SafePath.IsValidCleanRoot(profile), "the user profile is not a valid cleaning root (what TEMP falls back to when unset)");
+            Check(!SafePath.IsValidCleanRoot(Path.Combine(win, "INF")), "an arbitrary Windows folder is refused");
+            Check(!SafePath.IsValidCleanRoot(Path.Combine(win, "Help", "en-US")), "only listed Windows cache folders are allowed");
+            Check(!SafePath.IsValidCleanRoot(Path.Combine(pf, "Microsoft Office", "root")), "nothing under Program Files is a cleaning root");
+            Check(!SafePath.IsValidCleanRoot(@"D:\Work\project\temp"), "folders outside the profile and the listed system caches are refused");
+            Check(!SafePath.IsValidCleanRoot(Path.Combine(profile, "AppData")), "AppData itself is refused");
+            Check(!SafePath.IsValidCleanRoot(docs + "::$INDEX_ALLOCATION"), "alternate-data-stream spellings are refused");
+            Check(SafePath.IsValidCleanRoot(SafePath.UserTemp) && SafePath.UserTemp.EndsWith(@"AppData\Local\Temp", StringComparison.OrdinalIgnoreCase), "the user temp folder comes from the profile, not from the TEMP variable");
+            Check(SafePath.IsValidCleanRoot(Path.Combine(win, "Temp")), "Windows\\Temp is a valid cleaning root");
+            Check(SafePath.IsValidCleanRoot(sandbox), "sandbox is a valid cleaning root");
+
+            Check(!SafePath.CanDeleteFile(Path.Combine(profile, "file.txt"), sandbox), "file outside its root is refused");
+            Check(!SafePath.CanDeleteFile(Path.Combine(sandbox, "..", "escape.txt"), sandbox), "path traversal out of the root is refused");
+            Check(!SafePath.CanDeleteFile(sandbox, sandbox), "the root itself is never a deletable file");
+            Check(SafePath.CanDeleteFile(Path.Combine(sandbox, "a", "b.tmp"), sandbox), "file inside the root is allowed");
+
+            Check(!SafePath.CanRemoveLeftover(pf), "Program Files itself is never a leftover");
+            Check(!SafePath.CanRemoveLeftover(profile), "the user profile is never a leftover");
+            Check(!SafePath.CanRemoveLeftover(Path.GetDirectoryName(profile)), "C:\\Users is never a leftover");
+            Check(!SafePath.CanRemoveLeftover(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)), "AppData\\Local is never a leftover");
+            Check(!SafePath.CanRemoveLeftover(Path.Combine(docs, "SomeApp")), "folders inside Documents are never leftovers");
+            Check(!SafePath.CanRemoveLeftover(@"C:\SomeTopLevelFolder"), "top-level folders are never leftovers");
+            Check(!SafePath.CanRemoveLeftover(Path.Combine(win, "System32", "drivers")), "System32 content is never a leftover");
+            Check(SafePath.CanRemoveLeftover(Path.Combine(pf, "Some Vendor", "Some App")), "an app folder under Program Files can be a leftover");
+            Check(!SafePath.CanRemoveLeftover(Path.Combine(Path.GetDirectoryName(profile), "Public", "SomeApp")), "C:\\Users\\Public is not a leftover location");
+            Check(!SafePath.CanRemoveLeftover(Path.Combine(profile, "source", "SomeApp")), "the user's own folders outside AppData are not leftover locations");
+            Check(!SafePath.CanRemoveLeftover(@"D:\Work\SomeApp"), "other drives are not leftover locations for name matches");
+            Check(SafePath.CanRemoveInstallFolder(@"D:\Games\SomeApp"), "a recorded install folder on another drive can be offered");
+            Check(!SafePath.CanRemoveInstallFolder(Path.Combine(profile, "source", "SomeApp")), "a recorded install folder among the user's own folders is refused");
+            Check(!SafePath.CanRemoveInstallFolder(Path.Combine(Path.GetDirectoryName(profile), "Public", "SomeApp")), "a recorded install folder under C:\\Users\\Public is refused");
+            Check(!SafePath.CanRemoveInstallFolder(Path.Combine(win, "SomeApp")), "a recorded install folder inside Windows is refused");
+        }
+
+        // ------------------------------------------------------------------
+        static void CleanerSandbox(string sandbox)
+        {
+            string root = Path.Combine(sandbox, "cleanroot");
+            string precious = Path.Combine(sandbox, "precious");
+            Touch(Path.Combine(root, "old1.tmp"), 72);
+            Touch(Path.Combine(root, "sub", "old2.tmp"), 72);
+            Touch(Path.Combine(root, "sub", "deep", "old3.tmp"), 72);
+            Touch(Path.Combine(root, "fresh.tmp"), 0);
+            Touch(Path.Combine(root, "keepdir", "fresh2.tmp"), 1);
+            Touch(Path.Combine(root, "readonly.tmp"), 72);
+            File.SetAttributes(Path.Combine(root, "readonly.tmp"), FileAttributes.ReadOnly);
+            Touch(Path.Combine(root, "locked.tmp"), 72);
+            Touch(Path.Combine(precious, "important.txt"), 72);
+
+            // A junction inside the cleaning root that points at data outside it.
+            string junction = Path.Combine(root, "link-to-precious");
+            ProcessResult mk = ProcessRunner.Run(ProcessRunner.System32("cmd.exe"), "/c mklink /J \"" + junction + "\" \"" + precious + "\"", 10000);
+            bool junctionMade = Directory.Exists(junction);
+            Check(junctionMade, "test junction created");
+
+            CleanCategory cat = new CleanCategory();
+            cat.Id = "test"; cat.Name = "Self-test"; cat.Group = "Test";
+            cat.Locations.Add(new CleanLocation(root, "*", true, 24));
+
+            using (FileStream lockHandle = new FileStream(Path.Combine(root, "locked.tmp"), FileMode.Open, FileAccess.Read, FileShare.None))
+            {
+                CategoryScan scan = CleanerEngine.Scan(cat, CancellationToken.None);
+                Check(scan.Files == 5, "scan finds exactly the 5 old files (found " + scan.Files + ")");
+                Check(scan.Bytes == 5000, "scan reports the right size (" + scan.Bytes + " bytes)");
+                bool sawPrecious = false;
+                foreach (ScanFile f in scan.Items) if (f.Path.IndexOf("important.txt", StringComparison.OrdinalIgnoreCase) >= 0) sawPrecious = true;
+                Check(!sawPrecious, "scan does not follow the junction");
+                Check(File.Exists(Path.Combine(root, "old1.tmp")), "scanning deletes nothing");
+
+                CleanOutcome outcome = CleanerEngine.Clean(scan, CancellationToken.None, null);
+                Check(outcome.Deleted == 4, "clean deletes the 4 unlocked old files (deleted " + outcome.Deleted + ")");
+                Check(outcome.Skipped == 1, "the file in use is skipped, not forced (skipped " + outcome.Skipped + ")");
+                Check(outcome.BytesFreed == 4000, "bytes freed is accurate (" + outcome.BytesFreed + ")");
+            }
+
+            Check(!File.Exists(Path.Combine(root, "old1.tmp")), "old file removed");
+            Check(!File.Exists(Path.Combine(root, "readonly.tmp")), "read-only old file removed");
+            Check(File.Exists(Path.Combine(root, "fresh.tmp")), "file newer than 24h is kept");
+            Check(File.Exists(Path.Combine(root, "keepdir", "fresh2.tmp")), "fresh file in sub-folder is kept");
+            Check(File.Exists(Path.Combine(root, "locked.tmp")), "locked file is still there");
+            Check(!Directory.Exists(Path.Combine(root, "sub")), "emptied sub-folders are removed");
+            Check(Directory.Exists(root), "the cleaning root itself is kept");
+            Check(File.Exists(Path.Combine(precious, "important.txt")), "data behind the junction is untouched");
+            Check(!junctionMade || Directory.Exists(junction), "the junction itself is left alone");
+
+            // A scan result that was tampered with must not escape its root.
+            CategoryScan forged = new CategoryScan();
+            forged.Category = cat;
+            ScanFile evil = new ScanFile();
+            evil.Path = Path.Combine(precious, "important.txt"); evil.Size = 1000; evil.Root = root;
+            forged.Items.Add(evil);
+            forged.Files = 1;
+            CleanOutcome forgedOutcome = CleanerEngine.Clean(forged, CancellationToken.None, null);
+            Check(forgedOutcome.Deleted == 0 && File.Exists(evil.Path), "a file outside the declared root is refused at delete time");
+
+            // Attack: a folder inside the root is swapped for a junction after the scan. The path still
+            // "looks" inside the root, but the file really lives outside it.
+            if (junctionMade)
+            {
+                CategoryScan swapped = new CategoryScan();
+                swapped.Category = cat;
+                ScanFile viaLink = new ScanFile();
+                viaLink.Path = Path.Combine(junction, "important.txt"); viaLink.Size = 1000; viaLink.Root = root;
+                swapped.Items.Add(viaLink);
+                swapped.Files = 1;
+                CleanOutcome so = CleanerEngine.Clean(swapped, CancellationToken.None, null);
+                Check(so.Deleted == 0 && File.Exists(Path.Combine(precious, "important.txt")), "a file reached through a swapped-in junction is refused (real location checked)");
+
+                // Attack: the cleaning root itself is a junction to somewhere else.
+                string linkRoot = Path.Combine(sandbox, "linkroot");
+                ProcessRunner.Run(ProcessRunner.System32("cmd.exe"), "/c mklink /J \"" + linkRoot + "\" \"" + precious + "\"", 10000);
+                CleanCategory linked = new CleanCategory();
+                linked.Id = "t2"; linked.Name = "Linked root"; linked.Group = "Test";
+                linked.Locations.Add(new CleanLocation(Path.Combine(linkRoot, "sub"), "*", true, 0));
+                Touch(Path.Combine(precious, "sub", "data.bin"), 72);
+                CategoryScan ls = CleanerEngine.Scan(linked, CancellationToken.None);
+                Check(ls.Files == 0, "a root that sits behind a junction is ignored by the scan");
+                ScanFile behind = new ScanFile();
+                behind.Path = Path.Combine(linkRoot, "sub", "data.bin"); behind.Size = 1000; behind.Root = Path.Combine(linkRoot, "sub");
+                ls.Items.Add(behind); ls.Files = 1;
+                CleanOutcome lo = CleanerEngine.Clean(ls, CancellationToken.None, null);
+                Check(lo.Deleted == 0 && File.Exists(Path.Combine(precious, "sub", "data.bin")), "and refused again at clean time");
+                try { Directory.Delete(linkRoot, false); } catch { }
+            }
+
+            // A stale scan: the file was recreated since, so it is fresh now and must be kept.
+            Touch(Path.Combine(root, "recreated.tmp"), 0);
+            CategoryScan stale = new CategoryScan();
+            stale.Category = cat;
+            ScanFile fresh = new ScanFile();
+            fresh.Path = Path.Combine(root, "recreated.tmp"); fresh.Size = 1000; fresh.Root = root; fresh.MinAgeHours = 24;
+            stale.Items.Add(fresh); stale.Files = 1;
+            Check(CleanerEngine.Clean(stale, CancellationToken.None, null).Deleted == 0 && File.Exists(fresh.Path), "the 24-hour rule is re-checked when deleting, not only when scanning");
+
+            // Only folders emptied by this run are removed.
+            string preEmpty = Path.Combine(root, "already-empty");
+            Directory.CreateDirectory(preEmpty);
+            Touch(Path.Combine(root, "gone", "old.tmp"), 72);
+            CleanOutcome eo = CleanerEngine.Clean(CleanerEngine.Scan(cat, CancellationToken.None), CancellationToken.None, null);
+            Check(eo.Deleted == 2 && !Directory.Exists(Path.Combine(root, "gone")), "a folder emptied by the clean is removed (deleted " + eo.Deleted + ")");
+            Check(Directory.Exists(preEmpty), "a folder that was already empty (maybe just created by an installer) is left alone");
+
+            if (junctionMade) { try { Directory.Delete(junction, false); } catch { } }
+
+            // Catalog sanity on the real machine: every location must pass the guard.
+            List<CleanCategory> catalog = CleanerEngine.BuildCatalog();
+            bool allSafe = true; int locations = 0;
+            foreach (CleanCategory c in catalog)
+                foreach (CleanLocation l in c.Locations) { locations++; if (!SafePath.IsValidCleanRoot(l.Root)) allSafe = false; }
+            Check(catalog.Count >= 8, "catalog builds (" + catalog.Count + " categories, " + locations + " locations)");
+            Check(allSafe, "every catalog location passes the safety guard");
+        }
+
+        // ------------------------------------------------------------------
+        static void CommandParsing(string sandbox)
+        {
+            string exe, args;
+            Uninstaller.SplitCommand("\"C:\\Program Files\\App One\\unins000.exe\" /SILENT", out exe, out args);
+            Check(exe == "C:\\Program Files\\App One\\unins000.exe" && args == "/SILENT", "quoted uninstall command");
+            Uninstaller.SplitCommand("C:\\Program Files\\App One\\uninstall.exe /S _?=C:\\Program Files\\App One", out exe, out args);
+            Check(exe == "C:\\Program Files\\App One\\uninstall.exe" && args.StartsWith("/S"), "unquoted path with spaces");
+            Uninstaller.SplitCommand("MsiExec.exe /X{11111111-2222-3333-4444-555555555555}", out exe, out args);
+            Check(exe == "MsiExec.exe" && args.StartsWith("/X{"), "msiexec command");
+            Uninstaller.SplitCommand("rundll32.exe C:\\x\\y.dll,Uninstall", out exe, out args);
+            Check(exe == "rundll32.exe", "rundll32 command");
+            Check(StartupManager.ExtractExecutable("\"C:\\A B\\app.exe\" --minimized") == "C:\\A B\\app.exe", "startup command, quoted");
+            Check(StartupManager.ExtractExecutable("C:\\A B\\app.exe -autostart") == "C:\\A B\\app.exe", "startup command, unquoted with spaces");
+
+            Check(LeftoverScanner.Normalize("Acme Rocket 2.4.1 (x64)") == "acme rocket", "name normalisation strips version and architecture");
+            Check(LeftoverScanner.Normalize("7-Zip 24.08 (x64 edition)") == "7 zip", "name normalisation handles punctuation");
+            Check(LeftoverScanner.NormalizePublisher("Acme Software, Inc.") == "acme", "publisher normalisation strips company suffixes");
+            Check(InstalledApps.PrettyPackageName("Microsoft.WindowsCalculator") == "Microsoft Windows Calculator", "Store package name prettified");
+        }
+
+        // ------------------------------------------------------------------
+        static void WingetParser(string sandbox)
+        {
+            string sample =
+                "   - \r   \\ \rName                              Id                         Version       Available     Source\r\n" +
+                "--------------------------------------------------------------------------------------------------\r\n" +
+                "Git                               Git.Git                    2.44.0        2.47.1        winget\r\n" +
+                "Microsoft Visual Studio Code      Microsoft.VisualStudioCode 1.89.0        1.95.3        winget\r\n" +
+                "Some Very Long Application Name…  Vendor.LongApp             < 3.0         3.1.0         winget\r\n" +
+                "3 upgrades available.\r\n" +
+                "\r\n" +
+                "The following packages have an upgrade available, but require explicit targeting for upgrade:\r\n" +
+                "Name    Id              Version Available Source\r\n" +
+                "------------------------------------------------\r\n" +
+                "Discord Discord.Discord 1.0.9   1.0.10    winget\r\n";
+            List<SoftwareUpdate> list = Winget.ParseTable(sample);
+            Check(list.Count == 3, "parses 3 rows and stops at the summary line (got " + list.Count + ")");
+            if (list.Count == 3)
+            {
+                Check(list[0].Name == "Git" && list[0].Id == "Git.Git" && list[0].Current == "2.44.0" && list[0].Available == "2.47.1", "simple row");
+                Check(list[1].Name == "Microsoft Visual Studio Code" && list[1].Id == "Microsoft.VisualStudioCode", "name containing spaces");
+                Check(list[2].Id == "Vendor.LongApp" && list[2].Current == "< 3.0" && list[2].Available == "3.1.0", "truncated name and '< version'");
+            }
+            Check(Winget.ParseTable("No installed package found matching input criteria.").Count == 0, "no-updates output gives an empty list");
+            Check(Winget.ParseTable("").Count == 0, "empty output gives an empty list");
+        }
+
+        // ------------------------------------------------------------------
+        static void LeftoverSandbox(string sandbox, bool withRecycle)
+        {
+            string tag = Guid.NewGuid().ToString("N").Substring(0, 6);
+            string pub = "TfTestVendor" + tag, appName = "TfTestApp" + tag;
+            string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            string pubDir = Path.Combine(local, pub);
+            string appDir = Path.Combine(pubDir, appName);
+            string regPub = @"SOFTWARE\" + pub;
+            try
+            {
+                Directory.CreateDirectory(appDir);
+                File.WriteAllText(Path.Combine(appDir, "settings.json"), "{}");
+                using (RegistryKey k = Registry.CurrentUser.CreateSubKey(regPub + "\\" + appName)) k.SetValue("Installed", 1);
+
+                InstalledApp fake = new InstalledApp();
+                fake.Name = appName + " 1.2.3 (x64)"; fake.Publisher = pub + " Inc."; fake.InstallLocation = Path.Combine(sandbox, "gone");
+                fake.UninstallString = "\"" + Path.Combine(sandbox, "gone", "uninstall.exe") + "\"";
+
+                // Some app sandboxes (packaged apps such as the one hosting a terminal) silently redirect new
+                // AppData folders elsewhere. The scanner must refuse a redirected folder, so the test adapts.
+                bool redirected = !SafePath.ResolvesToItself(appDir);
+                List<Leftover> found = LeftoverScanner.Scan(fake, InstalledApps.ListDesktop());
+                Leftover folder = null, key = null;
+                foreach (Leftover l in found)
+                {
+                    if (l.Kind == LeftoverKind.Folder && string.Equals(l.Path, appDir, StringComparison.OrdinalIgnoreCase)) folder = l;
+                    if (l.Kind == LeftoverKind.RegistryKey && l.Path.EndsWith(appName, StringComparison.OrdinalIgnoreCase)) key = l;
+                }
+                if (redirected) Check(folder == null, "this process has AppData redirected by an app sandbox: the redirected folder is correctly refused");
+                else Check(folder != null, "finds the app's data folder under the publisher folder");
+                Check(key != null, "finds the app's registry key under the publisher key");
+                if (!redirected) Check(folder != null && folder.Confidence == LeftoverConfidence.VeryGood, "publisher + name match is rated very good");
+                bool proposedPublisherRoot = false;
+                foreach (Leftover l in found) if (string.Equals(l.Path, pubDir, StringComparison.OrdinalIgnoreCase)) proposedPublisherRoot = true;
+                Check(!proposedPublisherRoot, "the shared publisher folder itself is never proposed");
+                Check(found.Count == (redirected ? 1 : 2), "nothing unrelated is proposed (" + found.Count + " candidates)");
+
+                // Registry removal with backup.
+                if (key != null)
+                {
+                    LeftoverRemoval rr = LeftoverScanner.Remove(new Leftover[] { key }, appName);
+                    bool gone;
+                    using (RegistryKey k = Registry.CurrentUser.OpenSubKey(regPub + "\\" + appName)) gone = k == null;
+                    Check(rr.Removed == 1 && gone, "registry leftover removed");
+                    Check(rr.BackupFile != null && File.Exists(rr.BackupFile) && new FileInfo(rr.BackupFile).Length > 50, "a .reg backup was written first");
+                    if (rr.BackupFile != null) { try { File.Delete(rr.BackupFile); } catch { } }
+                }
+
+                if (withRecycle && folder != null)
+                {
+                    LeftoverRemoval fr = LeftoverScanner.Remove(new Leftover[] { folder }, appName);
+                    Check(fr.Removed == 1 && !Directory.Exists(appDir), "folder leftover moved to the Recycle Bin");
+                }
+                else Console.WriteLine("  skip  Recycle Bin move (run with --with-recycle to include it)");
+            }
+            finally
+            {
+                try { if (Directory.Exists(pubDir)) Directory.Delete(pubDir, true); } catch { }
+                try { Registry.CurrentUser.DeleteSubKeyTree(regPub, false); } catch { }
+            }
+        }
+
+        // ------------------------------------------------------------------
+        static void StartupToggle(string sandbox)
+        {
+            const string run = @"Software\Microsoft\Windows\CurrentVersion\Run";
+            const string approved = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
+            string name = "TuneForgeSelfTest-" + Guid.NewGuid().ToString("N").Substring(0, 6);
+            try
+            {
+                // A throw-away entry that points at a file which does not exist, so it can never actually start anything.
+                using (RegistryKey k = Registry.CurrentUser.CreateSubKey(run)) k.SetValue(name, "\"" + Path.Combine(sandbox, "nothing.exe") + "\" --never");
+                StartupItem item = StartupManager.List(false).Find(delegate(StartupItem i) { return i.Command.IndexOf("nothing.exe", StringComparison.OrdinalIgnoreCase) >= 0; });
+                Check(item != null && item.Enabled, "a new Run entry is listed as enabled");
+                if (item == null) return;
+
+                StartupManager.SetEnabled(item, false);
+                byte[] data;
+                using (RegistryKey k = Registry.CurrentUser.OpenSubKey(approved)) data = k == null ? null : k.GetValue(name) as byte[];
+                Check(data != null && data.Length == 12 && data[0] == 3, "disabling writes the same 12-byte 'disabled' marker Task Manager uses");
+                bool stillThere;
+                using (RegistryKey k = Registry.CurrentUser.OpenSubKey(run)) stillThere = k != null && k.GetValue(name) != null;
+                Check(stillThere, "the entry itself is kept, not deleted");
+                StartupItem again = StartupManager.List(false).Find(delegate(StartupItem i) { return i.Command.IndexOf("nothing.exe", StringComparison.OrdinalIgnoreCase) >= 0; });
+                Check(again != null && !again.Enabled, "it is then listed as disabled");
+
+                StartupManager.SetEnabled(item, true);
+                again = StartupManager.List(false).Find(delegate(StartupItem i) { return i.Command.IndexOf("nothing.exe", StringComparison.OrdinalIgnoreCase) >= 0; });
+                Check(again != null && again.Enabled, "and can be enabled again");
+            }
+            finally
+            {
+                try { using (RegistryKey k = Registry.CurrentUser.OpenSubKey(run, true)) if (k != null) k.DeleteValue(name, false); } catch { }
+                try { using (RegistryKey k = Registry.CurrentUser.OpenSubKey(approved, true)) if (k != null) k.DeleteValue(name, false); } catch { }
+            }
+        }
+
+        // ------------------------------------------------------------------
+        static void HistoryLog(string sandbox)
+        {
+            string marker = "selftest-" + Guid.NewGuid().ToString("N");
+            History.Add("SelfTest", marker);
+            bool found = false;
+            foreach (HistoryEntry e in History.Recent(5)) if (e.Text == marker) found = true;
+            Check(found, "an action written to history can be read back");
+        }
+
+        // ------------------------------------------------------------------
+        static void LiveProbes(string sandbox)
+        {
+            Stopwatch sw = Stopwatch.StartNew();
+            SystemSummary s = SystemInfo.Get();
+            Check(!string.IsNullOrEmpty(s.OsName) && s.RamBytes > 0, "system summary reads (" + s.OsName + ", " + Fmt.Bytes(s.RamBytes) + " RAM)");
+            Check(SystemInfo.Drives().Count > 0, "fixed drives enumerate");
+            long rb, ri;
+            Check(Native.QueryRecycleBin(out rb, out ri), "Recycle Bin size query works (" + Fmt.Bytes(rb) + ", " + ri + " items)");
+            List<HealthResult> health = HealthChecks.RunAll(null);
+            int unknown = 0;
+            foreach (HealthResult h in health) if (h.Status == HealthStatus.Unknown) { unknown++; Console.WriteLine("        unknown: " + h.Title + " - " + h.Detail); }
+            Check(health.Count >= 10, "health checks run (" + health.Count + " results, " + unknown + " unknown)");
+            Check(StartupManager.List(false).Count > 0, "startup items enumerate");
+            Check(InstalledApps.ListDesktop().Count > 5, "installed desktop apps enumerate");
+            Check(DriverInventory.List().Count > 20, "driver inventory enumerates");
+            Check(Maintenance.PowerPlans().Count > 0, "power plans enumerate");
+            Console.WriteLine("        live probes took " + sw.ElapsedMilliseconds + " ms");
+        }
+    }
+}

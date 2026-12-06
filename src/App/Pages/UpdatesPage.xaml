@@ -1,0 +1,58 @@
+<UserControl x:Class="TuneForge.App.Pages.UpdatesPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid Margin="30,24,24,18">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <Grid>
+            <StackPanel>
+                <TextBlock Text="Software updates" Style="{StaticResource H1}"/>
+                <TextBlock x:Name="Summary" Style="{StaticResource Dim}" FontSize="13" Margin="0,4,0,0" MaxWidth="620" HorizontalAlignment="Left"
+                           Text="Updates installed apps through winget, Microsoft's package manager. winget verifies each installer's hash before running it."/>
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top">
+                <Button x:Name="CheckButton" Style="{StaticResource Btn}" Content="Check again" Click="OnCheckClick"/>
+                <Button x:Name="UpdateButton" Style="{StaticResource BtnPrimary}" Content="Update selected" Margin="10,0,0,0" Click="OnUpdateClick" IsEnabled="False"/>
+            </StackPanel>
+        </Grid>
+
+        <Grid Grid.Row="1" Margin="0,16,0,10">
+            <CheckBox x:Name="SelectAll" Style="{StaticResource Check}" Content="Select all" Click="OnSelectAllClick" Margin="15,0,0,0"/>
+            <TextBlock x:Name="StatusLine" Style="{StaticResource Dim}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+        </Grid>
+
+        <ListBox x:Name="UpdateList" Grid.Row="2" Style="{StaticResource RowList}">
+            <ListBox.ItemTemplate>
+                <DataTemplate>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="110"/>
+                        </Grid.ColumnDefinitions>
+                        <CheckBox Style="{StaticResource Check}" IsChecked="{Binding Selected, Mode=TwoWay}" IsEnabled="{Binding CanSelect}"/>
+                        <StackPanel Grid.Column="1" Margin="14,0,12,0">
+                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="13.5" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock Text="{Binding Id}" Style="{StaticResource Dim}" FontSize="11.5" Foreground="{StaticResource TextFaint}" Margin="0,2,0,0"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding Current}" Style="{StaticResource Dim}" TextWrapping="NoWrap"/>
+                            <TextBlock Text="&#xE72A;" Style="{StaticResource Icon}" FontSize="11" Foreground="{StaticResource TextFaint}" Margin="10,0"/>
+                            <TextBlock Text="{Binding Available}" FontWeight="SemiBold" FontSize="12.5" Foreground="{StaticResource AccentText}" VerticalAlignment="Center"/>
+                        </StackPanel>
+                        <TextBlock Grid.Column="3" Text="{Binding State}" Foreground="{Binding StateBrush}" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                    </Grid>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+        <ProgressBar x:Name="Busy" Grid.Row="2" IsIndeterminate="True" Height="3" VerticalAlignment="Top" Visibility="Hidden"/>
+        <TextBlock x:Name="EmptyText" Grid.Row="2" Style="{StaticResource Dim}" FontSize="14" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"/>
+
+        <TextBox x:Name="Output" Grid.Row="3" Style="{StaticResource Console}" Height="120" Margin="0,8,0,0" Visibility="Collapsed"/>
+    </Grid>
+</UserControl>

@@ -1,0 +1,165 @@
+﻿# TuneForge: research and design
+
+Personal Windows 11 maintenance app. Covers what IObit Advanced SystemCare, IObit Uninstaller and
+Driver Booster are used for, minus the parts that do nothing or do harm. Written 2026-12-06.
+
+## 1. Research findings
+
+Evidence levels: most links below were found by web research on 2026-12-06; several were read only as
+search excerpts, not full pages. The 2026 CVE identifiers for IObit were not confirmed on NVD.
+
+### 1.1 What the commercial suites do, and whether it helps
+
+| Feature | Verdict | Why |
+|---|---|---|
+| Junk / temp file cleaning | Build | Frees disk space. Does not make the PC faster, so the app reports space, not "issues". ([How-To Geek](https://www.howtogeek.com/162683/pc-cleaning-apps-are-a-scam-heres-why-and-how-to-speed-up-your-pc)) |
+| Browser cache cleaning | Build, manual only | Useful for troubleshooting and space; the cache refills. Never scheduled. |
+| Registry cleaning | **Skip** | "Microsoft does not support the use of registry cleaners" ([KB 2563254](https://support.microsoft.com/kb/2563254)). |
+| RAM booster | **Skip** | Forces paging; makes things slower ([How-To Geek](https://www.howtogeek.com/171424/why-memory-optimizers-and-ram-boosters-are-worse-than-useless)). |
+| Internet booster, service "optimizer" | **Skip** | No evidence of benefit; real breakage risk. |
+| Custom defragmenter | **Skip** | Windows optimizes drives weekly on its own. The app only triggers the built-in optimizer. |
+| Startup manager | Build | Measurably helps boot time. |
+| Software updater | Build | `winget upgrade` is Microsoft's own, hash-verified package manager. |
+| Uninstaller with leftover scan | Build | Helps with stubborn installs. Review-first, with backup. |
+| Driver updating | Build, Windows Update only | See 1.3. |
+| System health checks | Build | Disk health, security status, integrity (SFC/DISM), crash history. |
+
+### 1.2 Trust history of the commercial tools
+
+- **CCleaner**: signed build 5.33 shipped a backdoor to 2.27M machines in 2017
+  ([Talos](https://blog.talosintelligence.com/avast-distributes-malware/)); flagged as a potentially
+  unwanted application by Microsoft Defender in 2020 for bundled offers
+  ([BleepingComputer](https://www.bleepingcomputer.com/news/microsoft/microsoft-now-detects-ccleaner-as-a-potentially-unwanted-application/)).
+- **IObit**: Advanced SystemCare is detected as PUP.Optional by Malwarebytes; the IObit forum was
+  compromised in 2021 and used to send ransomware to members
+  ([BleepingComputer](https://www.bleepingcomputer.com/news/security/iobit-forums-hacked-to-spread-ransomware-to-its-members/));
+  repeated privilege-escalation flaws in its kernel drivers (CVE-2020-10234, CVE-2025-26125,
+  CVE-2024-7325) and a reported 2026 symlink flaw in Advanced SystemCare 19.
+- Lesson: the risk in this product category is the tool itself. Kernel drivers, "unlocker" features and
+  following symlinks while elevated are where the vulnerabilities cluster.
+
+### 1.3 Driver sourcing
+
+Microsoft's guidance is Windows Update first, then the hardware manufacturer, and to avoid other sites
+([support article](https://support.microsoft.com/help/4028443)). Drivers on Windows Update are
+WHQL-signed and go through staged rollout. Third-party updaters match hardware IDs against private
+databases whose provenance cannot be verified. TuneForge therefore:
+
+- searches Windows Update for driver updates through the documented Windows Update Agent API
+  (`IUpdateSearcher.Search("IsInstalled=0 and Type='Driver'")`);
+- creates a restore point and offers a driver backup (`pnputil /export-driver`) before installing;
+- points to the official manufacturer tool for this machine (MSI, NVIDIA, Intel, AMD) and never
+  downloads drivers from anywhere else.
+
+### 1.4 Open-source projects reviewed
+
+| Project | Verdict | Used how |
+|---|---|---|
+| BleachBit (GPL-3.0) | Trustworthy, but malware impostor sites exist (bleachbitcleaner.com served a stealer) | Idea source for cleaning locations and the "skip if app is running" guard |
+| Bulk Crap Uninstaller (Apache-2.0) | Trustworthy | Idea source for leftover confidence scoring |
+| Snappy Driver Installer Origin | Caution: third-party driver packs | Not used; Windows Update instead |
+| Chris Titus WinUtil (MIT) | Trustworthy; lookalike domains exist | Idea source: restore point before changes, winget for apps |
+| hellzerg Optimizer | Caution: aggressive tweaks | Not used |
+| Sophia Script, privacy.sexy | Trustworthy | Principle borrowed: every change is reversible |
+| winget (Microsoft, MIT) | Trustworthy | Called directly for software updates |
+
+**Decision: no third-party code or binaries are bundled.** Every line is written for this app and it
+depends only on components that ship with Windows. That removes the "is this download really the
+official one" problem entirely.
+
+## 2. Design
+
+### 2.1 Goals, non-goals, anti-goals
+
+- **Goals**: one installable local app that cleans junk and caches, runs system health checks, manages
+  startup items, uninstalls programs with leftover cleanup, updates software and finds driver updates.
+- **Non-goals**: registry cleaner, RAM/internet boosters, service tweaks, own defragmenter, antivirus,
+  kernel drivers, telemetry, accounts, network calls other than Windows Update and winget.
+- **Anti-goals**: scare counts ("1,284 issues found!"), deleting anything the user did not see first,
+  running permanently in the background, anything irreversible without a backup.
+
+### 2.2 Approaches considered
+
+| Approach | Trade-off | Outcome |
+|---|---|---|
+| C# / WPF on modern .NET 10 | Nicest language and tooling; needs the .NET SDK installed on this machine | Not available: SDK install was blocked in the build session |
+| Electron + Node | Toolchain already present; ~150 MB, a browser engine running elevated, everything shelled out to PowerShell | Rejected |
+| **C# / WPF on .NET Framework 4.8 (chosen)** | Older C# 5 syntax; in exchange the compiler and runtime already ship with Windows 11, the app is a few hundred KB, starts instantly and has zero downloaded dependencies | Chosen |
+
+### 2.3 Structure
+
+```
+src/Core   TuneForge.Core.dll   all engine logic, no UI
+src/App    TuneForge.exe        WPF interface
+src/Cli    tfcli.exe            headless diagnostics, self-tests, scheduled cleanup
+src/Setup  TuneForgeSetup.exe   installer / uninstaller with the app embedded
+build.ps1                       builds everything with the in-box MSBuild
+```
+
+### 2.4 Safety rules (enforced in code, covered by self-tests)
+
+The app can be restarted as administrator. From that moment, anything a normal program running as
+the user could tamper with (environment variables, per-user registry values, user-writable folders
+and executables) must not be trusted. An independent code review during the build found several
+places where the first version did trust them; rules 1, 2, 3, 9 and 10 below are the result.
+
+1. **Deletion allow-list.** A cleaning root must be one of a fixed list of Windows cache folders,
+   Windows' error-report store, or a folder inside the user's own profile. It may never be, or
+   contain, a protected folder (Windows, System32, WinSxS, Installer, Program Files, the profile
+   root, Documents, Desktop, Pictures, Music, Videos, Downloads, OneDrive). The temp folder is
+   derived from the profile location, never from the `TEMP`/`TMP` variables.
+2. **Real location, checked on the handle.** Before each delete the file is opened, Windows is asked
+   where that handle really points after resolving every junction and symlink, that location is
+   checked against the root, and the same handle is deleted. Swapping a folder for a junction
+   between scan and clean therefore cannot redirect a delete. A root that sits behind any link is
+   ignored entirely.
+3. **Temp files must be older than 24 hours**, re-checked at the moment of deletion, so running
+   installers are not broken. Only folders emptied by the clean itself are removed.
+4. **App caches are skipped while the app is running.**
+5. **Leftovers go to the Recycle Bin**; registry keys are exported to a `.reg` backup first. Only
+   high-confidence leftovers are pre-selected.
+6. **Startup items are disabled the same way Task Manager does it**, never deleted.
+7. **Drivers only from Windows Update**, with a restore point first.
+8. **Least privilege.** The app starts unelevated. Scans and per-user actions work as-is; system-level
+   actions ask to restart as administrator.
+9. **Nothing user-writable is run with administrator rights.** While elevated, the app refuses to
+   launch uninstallers of per-user apps and does not run winget (both live where any program can
+   replace them); it says so and asks to be started normally for those. Web links open through
+   Explorer so the browser is never elevated.
+10. **The uninstaller never runs a copy of itself from the temp folder.** It removes its own file by
+    handing one fixed command to `System32\cmd.exe`.
+11. **Every action is written to a local history log.**
+
+### 2.4.1 What is and is not verified
+
+Verified on the build machine without administrator rights: 101 engine self-tests (including the
+junction-swap, redirected-root and stale-scan attacks), read-only scans of every module against the
+real system, the Windows Update driver search, the winget listing, every page of the interface, and
+a full per-user install, run and uninstall of the installer.
+
+Not exercised, because the build session could not elevate: cleaning the system-wide categories,
+DISM and SFC runs, restore-point creation, driver installation and driver backup, changing
+all-users startup entries, and the all-users (Program Files) install path. These use documented
+Windows interfaces and share code with the tested paths, but treat the first run of each as a test.
+
+### 2.5 Modules
+
+- **Dashboard**: system summary, live CPU/RAM, health score derived only from real checks, Smart Scan.
+- **Cleaner**: temp files, Windows Update and Delivery Optimization caches, error reports, crash dumps,
+  browser caches (Chrome, Edge, Brave, Firefox and others; cache only, never cookies/history/passwords),
+  app caches, shader caches, developer caches (npm, pip, NuGet), Recycle Bin.
+- **Health**: disk space and SMART health, memory, uptime, pending reboot, Windows Update recency,
+  antivirus and firewall status, battery wear, problem devices, crash history, System Restore status;
+  on-demand DISM and SFC integrity checks.
+- **Startup**: Run keys, Startup folders, Store-app startup tasks, logon scheduled tasks.
+- **Uninstaller**: desktop and Store apps, standard or quiet uninstall, leftover scan with confidence.
+- **Drivers**: installed driver inventory, problem devices, Windows Update driver search and install,
+  driver backup, official manufacturer tool links.
+- **Software updates**: winget upgrade list and install.
+- **Tools**: power plan, DNS flush, drive optimize, component store cleanup, restore point, weekly
+  cleanup schedule, Windows tool shortcuts, action history.
+
+### 2.6 Installer
+
+Per-machine install to Program Files by default (an elevated-capable app should not live in a
+user-writable folder), Start Menu shortcut, Add/Remove Programs entry, clean uninstall.

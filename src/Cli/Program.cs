@@ -1,0 +1,147 @@
+using System;
+using System.Collections.Generic;
+using System.Threading;
+using TuneForge.Core;
+
+namespace TuneForge.Cli
+{
+    /// <summary>
+    /// Headless companion to the app: read-only diagnostics plus the engine self-tests.
+    /// Nothing here deletes real data except "selftest", which only touches its own sandbox.
+    /// </summary>
+    static class Program
+    {
+        static int Main(string[] args)
+        {
+            string cmd = args.Length > 0 ? args[0].ToLowerInvariant() : "help";
+            try
+            {
+                switch (cmd)
+                {
+                    case "selftest": return SelfTest.Run(Array.IndexOf(args, "--with-recycle") >= 0);
+                    case "sysinfo": SysInfo(); return 0;
+                    case "scan": Scan(); return 0;
+                    case "health": Health(); return 0;
+                    case "startup": Startup(); return 0;
+                    case "apps": Apps(Array.IndexOf(args, "--store") >= 0); return 0;
+                    case "leftovers": Leftovers(args.Length > 1 ? args[1] : ""); return 0;
+                    case "drivers": Drivers(); return 0;
+                    case "driver-updates": DriverUpdates(); return 0;
+                    case "winget": WingetList(); return 0;
+                    case "makeicon": IconGen.Write(args[1]); Console.WriteLine("icon written: " + args[1]); return 0;
+                    case "power": foreach (PowerPlan p in Maintenance.PowerPlans()) Console.WriteLine((p.Active ? "* " : "  ") + p.Name + "  " + p.Guid); return 0;
+                    default:
+                        Console.WriteLine("tfcli " + AppInfo.Version + " - TuneForge diagnostics");
+                        Console.WriteLine("  selftest [--with-recycle]   run engine self-tests in a sandbox");
+                        Console.WriteLine("  sysinfo | scan | health | startup | apps [--store] | leftovers <name>");
+                        Console.WriteLine("  drivers | driver-updates | winget | power");
+                        Console.WriteLine("All commands except selftest are read-only.");
+                        return 0;
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine("ERROR: " + ex);
+                return 1;
+            }
+        }
+
+        static void SysInfo()
+        {
+            SystemSummary s = SystemInfo.Get();
+            Console.WriteLine("Machine : " + s.Machine);
+            Console.WriteLine("OS      : " + s.OsName + " " + s.OsBuild);
+            Console.WriteLine("CPU     : " + s.Cpu + " (" + s.Cores + " cores / " + s.Threads + " threads)");
+            Console.WriteLine("GPU     : " + s.Gpu);
+            Console.WriteLine("RAM     : " + Fmt.Bytes(s.RamBytes));
+            Console.WriteLine("BIOS    : " + s.Bios);
+            Console.WriteLine("Boot    : " + s.BootTime);
+            Console.WriteLine("Elevated: " + Elevation.IsElevated);
+            foreach (DriveUsage d in SystemInfo.Drives())
+                Console.WriteLine("Drive " + d.Name + " " + Fmt.Bytes(d.Free) + " free of " + Fmt.Bytes(d.Total) + " (" + d.UsedPercent.ToString("0") + "% used)");
+        }
+
+        static void Scan()
+        {
+            long total = 0;
+            foreach (CleanCategory c in CleanerEngine.BuildCatalog())
+            {
+                System.Diagnostics.Stopwatch sw = System.Diagnostics.Stopwatch.StartNew();
+                CategoryScan s = CleanerEngine.Scan(c, CancellationToken.None);
+                total += s.Bytes;
+                Console.WriteLine(string.Format("{0,-10} {1,-34} {2,10} {3,8} files  {4}{5}", c.Group, c.Name, Fmt.Bytes(s.Bytes), s.Files, s.Availability, c.DefaultOn ? "" : "  (off by default)") + "  " + sw.ElapsedMilliseconds + " ms");
+            }
+            Console.WriteLine("TOTAL found: " + Fmt.Bytes(total) + "  (scan only, nothing was deleted)");
+        }
+
+        static void Health()
+        {
+            List<HealthResult> results = HealthChecks.RunAll(null);
+            foreach (HealthResult r in results)
+            {
+                Console.WriteLine("[" + r.Status.ToString().ToUpperInvariant() + "] " + r.Title + ": " + r.Summary);
+                if (!string.IsNullOrEmpty(r.Detail)) foreach (string line in r.Detail.Split('\n')) Console.WriteLine("        " + line);
+            }
+            Console.WriteLine("Health score: " + HealthChecks.Score(results) + "/100");
+        }
+
+        static void Startup()
+        {
+            foreach (StartupItem i in StartupManager.List(true))
+                Console.WriteLine((i.Enabled ? "[on ] " : "[off] ") + i.Name + "  |  " + i.Publisher + "  |  " + i.Location + "  |  " + i.Command);
+        }
+
+        static void Apps(bool store)
+        {
+            List<InstalledApp> apps = store ? InstalledApps.ListStore() : InstalledApps.ListDesktop();
+            foreach (InstalledApp a in apps)
+                Console.WriteLine(a.Name + "  |  " + a.Publisher + "  |  " + a.Version + "  |  " + (a.SizeBytes > 0 ? Fmt.Bytes(a.SizeBytes) : "-") + "  |  " + a.Scope + (a.IsMsi ? "  |  MSI" : ""));
+            Console.WriteLine(apps.Count + " apps");
+        }
+
+        static void Leftovers(string nameFragment)
+        {
+            List<InstalledApp> apps = InstalledApps.ListDesktop();
+            InstalledApp target = null;
+            foreach (InstalledApp a in apps)
+                if (nameFragment.Length > 0 && a.Name.IndexOf(nameFragment, StringComparison.OrdinalIgnoreCase) >= 0) { target = a; break; }
+            if (target == null) { Console.WriteLine("No installed app matches '" + nameFragment + "'."); return; }
+            Console.WriteLine("Dry run for: " + target.Name + " (still installed, so expect its real folders with low scores)");
+            foreach (Leftover l in LeftoverScanner.Scan(target, apps))
+                Console.WriteLine("  " + l.Confidence + " (" + l.Score + ")  " + l.Kind + "  " + l.Path + "  " + Fmt.Bytes(l.Size) + "  - " + l.Reason);
+        }
+
+        static void Drivers()
+        {
+            List<DriverInfo> list = DriverInventory.List();
+            int third = 0;
+            foreach (DriverInfo d in list)
+            {
+                if (d.IsMicrosoft) continue;
+                third++;
+                Console.WriteLine(d.DeviceClass + "  |  " + d.DeviceName + "  |  " + d.Provider + "  |  " + d.Version + "  |  " + d.DateText + (d.Signed ? "" : "  |  UNSIGNED"));
+            }
+            Console.WriteLine(list.Count + " drivers, " + third + " from hardware vendors");
+            foreach (ProblemDevice p in DriverInventory.ProblemDevices()) Console.WriteLine("PROBLEM: " + p.Name + " - " + p.ErrorText);
+            foreach (VendorTool t in DriverInventory.RecommendedTools(SystemInfo.Get())) Console.WriteLine("TOOL: " + t.Name + " - " + t.Url);
+        }
+
+        static void DriverUpdates()
+        {
+            Console.WriteLine("Searching Windows Update for driver updates (online, can take a minute)...");
+            List<WuUpdate> ups = WindowsUpdateClient.Search(true);
+            foreach (WuUpdate u in ups)
+                Console.WriteLine(u.Title + "  |  " + u.Provider + "  |  " + u.DriverClass + "  |  " + u.DriverDateText + "  |  " + Fmt.Bytes(u.SizeBytes));
+            Console.WriteLine(ups.Count + " driver update(s) offered by Windows Update");
+        }
+
+        static void WingetList()
+        {
+            string err;
+            List<SoftwareUpdate> ups = Winget.ListUpgrades(CancellationToken.None, out err);
+            if (err != null) Console.WriteLine("winget: " + err);
+            foreach (SoftwareUpdate u in ups) Console.WriteLine(u.Name + "  |  " + u.Id + "  |  " + u.Current + " -> " + u.Available + "  |  " + u.Source);
+            Console.WriteLine(ups.Count + " software update(s) available");
+        }
+    }
+}

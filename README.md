@@ -1,0 +1,97 @@
+# TuneForge
+
+A personal Windows 11 maintenance app: disk cleanup, system health checks, startup manager,
+uninstaller with leftover cleanup, software updates and driver updates. Built as a clean
+replacement for IObit Advanced SystemCare, IObit Uninstaller and Driver Booster.
+
+- **No third-party code.** Every line was written for this app. It depends only on parts of
+  Windows itself (.NET Framework 4.8, Windows Update, winget, DISM, SFC).
+- **No snake oil.** No registry cleaner, RAM booster or "internet booster". The reasons and
+  sources are in [docs/research-and-design.md](docs/research-and-design.md).
+- **No telemetry, no account, no background service.** The only network use is Windows Update
+  and winget, when you ask for them.
+- **Small.** The installer is about 230 KB; the installed app is under 1 MB.
+
+## Install
+
+Run `dist\TuneForgeSetup.exe`. It installs for all users into `C:\Program Files\TuneForge`
+(Windows asks for administrator approval once) and adds a Start Menu shortcut. Remove it any time
+from Settings > Apps > Installed apps.
+
+Options: `/currentuser` (install for your account only, no admin prompt), `/desktop` (desktop
+shortcut), `/silent`, `/dir=PATH`, `/uninstall`.
+
+Windows may show a SmartScreen notice the first time, because a personal build is not code-signed.
+
+## Using it
+
+The app starts **without** administrator rights. Scans, your own temp files, browser caches,
+startup items for your account, the uninstaller and software updates all work that way. Actions
+that touch the whole system (Windows temp and update caches, DISM/SFC repairs, restore points,
+driver installs, all-users startup entries) offer to restart the app as administrator.
+
+| Page | What it does |
+|---|---|
+| Dashboard | Health score from real checks, reclaimable space, startup count, pending updates, live CPU and memory. Read-only. |
+| Cleaner | Temp files, Windows Update and Delivery Optimization caches, error reports, crash dumps, browser caches (never cookies, history or passwords), app caches, shader caches, developer caches (npm, pnpm, Yarn, pip, NuGet), Recycle Bin. You review sizes first. |
+| Health check | Disk space, SMART drive health, memory, uptime, pending restart, Windows Update recency, antivirus, firewall, battery wear, problem devices, crash history, System Restore. Plus DISM and SFC integrity checks and repair. |
+| Startup apps | Registry Run entries, Startup folders, Store-app startup tasks and logon scheduled tasks. Disables them the way Task Manager does; never deletes. |
+| Uninstaller | Runs the app's own uninstaller, then finds leftover folders and registry keys with a confidence rating. Files go to the Recycle Bin; registry keys are backed up to a `.reg` file first. |
+| Drivers | Installed driver inventory, problem devices, driver updates **from Windows Update only**, restore point before install, full driver backup, links to the official MSI / NVIDIA / Intel tools. |
+| Software updates | Lists and installs app updates through winget. |
+| Tools | Restore point, Windows component cleanup, drive optimize, DNS flush, power plan, optional weekly cleanup, Windows tool shortcuts, activity history. |
+
+Everything the app changes is recorded under Tools > Activity history
+(`%LocalAppData%\TuneForge\history.log`). Registry backups are in `%LocalAppData%\TuneForge\Backups`.
+
+## Safety rules built into the code
+
+1. Deletion only happens inside a fixed allow-list of cache folders. A central guard refuses
+   drive roots, Windows, System32, WinSxS, the Installer folder, Program Files and your
+   Documents, Desktop, Pictures, Music, Videos, Downloads and OneDrive folders.
+2. Junctions and symbolic links are never followed, and every file's real location is verified on
+   an open handle right before it is deleted, so a swapped-in link cannot redirect a delete.
+3. Temp files must be untouched for 24 hours, checked again at the moment of deletion.
+4. An app's cache is skipped while that app is running.
+5. Leftovers are only pre-selected at the highest confidence level and are always reviewed first.
+6. Drivers only ever come from Windows Update.
+7. When running as administrator, the app will not launch per-user uninstallers or winget, because
+   those live in places any program could have modified. Start it normally for those two features.
+
+These rules are covered by the self-tests (`tfcli.exe selftest`), which run in a throw-away sandbox.
+
+### Not yet exercised with administrator rights
+
+The app was built and tested in a session without administrator rights. Everything that works in
+standard mode was tested on a real machine, as was the installer (per-user mode). The elevated
+features (system-wide cleaning, DISM/SFC, restore points, driver install and backup, all-users
+startup entries, the Program Files install) use documented Windows interfaces but have not been
+run yet. Treat the first use of each as a test.
+
+## Command line
+
+`tfcli.exe` is installed next to the app for read-only diagnostics:
+
+```
+tfcli sysinfo | scan | health | startup | apps [--store] | leftovers <name> | drivers | driver-updates | winget
+tfcli selftest
+```
+
+## Building from source
+
+Requires nothing beyond Windows 11. The build uses the C# compiler and MSBuild inside
+`C:\Windows\Microsoft.NET\Framework64\v4.0.30319`.
+
+```powershell
+.\build.ps1
+```
+
+This builds the engine, the app and the CLI into `build\bin`, runs the self-tests and produces
+`dist\TuneForgeSetup.exe`. The source is C# 5 (the language version of the in-box compiler).
+
+```
+src\Core    engine: cleaner, health, startup, apps, leftovers, drivers, Windows Update, winget
+src\App     WPF interface
+src\Cli     diagnostics and self-tests
+src\Setup   installer and uninstaller
+```

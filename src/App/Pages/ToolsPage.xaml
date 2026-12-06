@@ -1,0 +1,122 @@
+<UserControl x:Class="TuneForge.App.Pages.ToolsPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+        <StackPanel Margin="30,24,24,24">
+            <TextBlock Text="Tools" Style="{StaticResource H1}"/>
+            <TextBlock Style="{StaticResource Dim}" FontSize="13" Margin="0,4,0,0"
+                       Text="Maintenance actions built on tools that ship with Windows. Each one says exactly what it runs."/>
+            <ProgressBar x:Name="Busy" IsIndeterminate="True" Height="3" Margin="0,12,0,0" Visibility="Hidden"/>
+
+            <!-- Actions -->
+            <ItemsControl x:Name="Actions" Margin="0,6,0,0">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate><UniformGrid Columns="2"/></ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Border Style="{StaticResource CardBox}" Margin="{Binding Margin}" Padding="18,15">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Margin="0,0,14,0">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="14"/>
+                                        <Border Style="{StaticResource Pill}" Margin="10,0,0,0" Visibility="{Binding AdminVisibility}">
+                                            <TextBlock Text="Admin" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource TextDim}"/>
+                                        </Border>
+                                    </StackPanel>
+                                    <TextBlock Text="{Binding Description}" Style="{StaticResource Dim}" FontSize="12" Margin="0,4,0,0"/>
+                                    <TextBlock Text="{Binding Runs}" FontFamily="{StaticResource MonoFont}" FontSize="11" Foreground="{StaticResource TextFaint}" Margin="0,6,0,0" TextWrapping="Wrap"/>
+                                </StackPanel>
+                                <Button Grid.Column="1" Style="{StaticResource Btn}" Content="{Binding Button}" Tag="{Binding Key}" VerticalAlignment="Center" Click="OnActionClick"/>
+                            </Grid>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBox x:Name="Output" Style="{StaticResource Console}" Height="150" Margin="0,4,0,8" Visibility="Collapsed"/>
+
+            <!-- Power plan + schedule -->
+            <Grid Margin="0,6,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition/>
+                    <ColumnDefinition Width="12"/>
+                    <ColumnDefinition/>
+                </Grid.ColumnDefinitions>
+                <Border Style="{StaticResource CardBox}">
+                    <StackPanel>
+                        <TextBlock Text="Power plan" Style="{StaticResource H2}"/>
+                        <TextBlock Style="{StaticResource Dim}" FontSize="12" Margin="0,3,0,10" Text="Balanced suits most use. High performance keeps the CPU at full speed and drains the battery faster."/>
+                        <ItemsControl x:Name="Plans">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <RadioButton GroupName="plans" Style="{StaticResource Chip}" Content="{Binding Name}" IsChecked="{Binding Active, Mode=OneWay}" Margin="0,0,6,6" Click="OnPlanClick"/>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+                <Border Grid.Column="2" Style="{StaticResource CardBox}">
+                    <StackPanel>
+                        <Grid>
+                            <TextBlock Text="Weekly automatic cleanup" Style="{StaticResource H2}"/>
+                            <CheckBox x:Name="WeeklySwitch" Style="{StaticResource Switch}" HorizontalAlignment="Right" Click="OnWeeklyClick"/>
+                        </Grid>
+                        <TextBlock Style="{StaticResource Dim}" FontSize="12" Margin="0,6,0,0"
+                                   Text="Every Sunday at 12:00, cleans the default System categories (temp files, error reports, crash dumps). Browser and app caches are never cleaned automatically. Runs as you, without admin rights, and only while you are signed in."/>
+                    </StackPanel>
+                </Border>
+            </Grid>
+
+            <!-- Windows shortcuts -->
+            <Border Style="{StaticResource CardBox}" Margin="0,12,0,0">
+                <StackPanel>
+                    <TextBlock Text="Windows tools" Style="{StaticResource H2}"/>
+                    <ItemsControl x:Name="Shortcuts" Margin="0,10,0,-6">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Button Style="{StaticResource Btn}" Content="{Binding Key}" Tag="{Binding Value}" Margin="0,0,8,8" FontSize="12.5" Click="OnShortcutClick"/>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+
+            <!-- History -->
+            <Border Style="{StaticResource CardBox}" Margin="0,12,0,0">
+                <StackPanel>
+                    <Grid>
+                        <TextBlock Text="Activity history" Style="{StaticResource H2}"/>
+                        <Button Style="{StaticResource BtnGhost}" Content="Open backups folder" HorizontalAlignment="Right" FontSize="12" Click="OnOpenBackupsClick"/>
+                    </Grid>
+                    <TextBlock x:Name="HistoryEmpty" Style="{StaticResource Dim}" Margin="0,8,0,0" Text="Nothing yet. Every change TuneForge makes is recorded here."/>
+                    <ItemsControl x:Name="HistoryList" Margin="0,6,0,0">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Grid Margin="0,5,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="118"/>
+                                        <ColumnDefinition Width="92"/>
+                                        <ColumnDefinition/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="{Binding WhenText}" Style="{StaticResource Dim}" FontSize="12"/>
+                                    <TextBlock Grid.Column="1" Text="{Binding Module}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource AccentText}"/>
+                                    <TextBlock Grid.Column="2" Text="{Binding Text}" Style="{StaticResource Body}" FontSize="12.5"/>
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>
