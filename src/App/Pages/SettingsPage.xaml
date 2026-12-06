@@ -1,0 +1,74 @@
+<UserControl x:Class="TuneForge.App.Pages.SettingsPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+        <StackPanel Margin="30,24,24,24">
+            <TextBlock Text="Settings" Style="{StaticResource H1}"/>
+            <TextBlock Style="{StaticResource Dim}" FontSize="13" Margin="0,4,0,0"
+                       Text="Settings can only make TuneForge more careful. Nothing here can add a new place to clean."/>
+
+            <!-- Exclusions -->
+            <Border Style="{StaticResource CardBox}" Margin="0,16,0,0">
+                <StackPanel>
+                    <TextBlock Text="Never clean these locations" Style="{StaticResource H2}"/>
+                    <TextBlock Style="{StaticResource Dim}" Margin="0,4,0,12"
+                               Text="The Cleaner skips these folders and files and everything inside them, and Large files does not look there. Useful for a cache you want to keep, such as a game's shader cache or one browser profile."/>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBox x:Name="PathBox" Style="{StaticResource Input}" Tag="Paste a full folder or file path, or choose Browse" KeyDown="OnPathKeyDown"/>
+                        <Button Grid.Column="1" Style="{StaticResource Btn}" Content="Browse…" Margin="8,0,0,0" Click="OnBrowseClick"/>
+                        <Button Grid.Column="2" Style="{StaticResource BtnPrimary}" Content="Add" Margin="8,0,0,0" Click="OnAddClick"/>
+                    </Grid>
+                    <TextBlock x:Name="EmptyText" Style="{StaticResource Dim}" Margin="0,12,0,0" Text="No locations are excluded."/>
+                    <ItemsControl x:Name="ExclusionList" Margin="0,8,0,0">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Background="{StaticResource CardAlt}" CornerRadius="8" Padding="12,7" Margin="0,4,0,0">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="{Binding}" FontFamily="{StaticResource MonoFont}" FontSize="12.5" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding}"/>
+                                        <Button Grid.Column="1" Style="{StaticResource BtnGhost}" Content="Remove" FontSize="12" Tag="{Binding}" Click="OnRemoveClick"/>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+
+            <!-- Temp age -->
+            <Border Style="{StaticResource CardBox}" Margin="0,12,0,0">
+                <StackPanel>
+                    <TextBlock Text="How old a temporary file must be" Style="{StaticResource H2}"/>
+                    <TextBlock Style="{StaticResource Dim}" Margin="0,4,0,12"
+                               Text="Temp files newer than this are always kept, so installers and apps that are still working are not disturbed. One day is the minimum and cannot be lowered."/>
+                    <StackPanel Orientation="Horizontal">
+                        <RadioButton x:Name="Age24" GroupName="age" Style="{StaticResource Chip}" Content="1 day" Tag="24" Checked="OnAgeChanged"/>
+                        <RadioButton x:Name="Age72" GroupName="age" Style="{StaticResource Chip}" Content="3 days" Tag="72" Checked="OnAgeChanged"/>
+                        <RadioButton x:Name="Age168" GroupName="age" Style="{StaticResource Chip}" Content="7 days" Tag="168" Checked="OnAgeChanged"/>
+                        <RadioButton x:Name="Age720" GroupName="age" Style="{StaticResource Chip}" Content="30 days" Tag="720" Checked="OnAgeChanged"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- About -->
+            <Border Style="{StaticResource CardBox}" Margin="0,12,0,0">
+                <StackPanel>
+                    <TextBlock Text="About" Style="{StaticResource H2}"/>
+                    <TextBlock x:Name="AboutText" Style="{StaticResource Dim}" Margin="0,6,0,0" LineHeight="19"/>
+                    <WrapPanel Margin="0,12,0,0">
+                        <Button Style="{StaticResource Btn}" Content="Open data folder" Margin="0,0,8,0" Click="OnOpenDataClick"/>
+                        <Button Style="{StaticResource Btn}" Content="Open registry backups" Margin="0,0,8,0" Click="OnOpenBackupsClick"/>
+                    </WrapPanel>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

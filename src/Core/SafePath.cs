@@ -223,6 +223,36 @@ namespace TuneForge.Core
             return true;
         }
 
+        /// <summary>Canonical form of a fully-qualified local path, or "" if it is anything else.</summary>
+        public static string Normalize(string path) { return Norm(path); }
+
+        public static bool IsSameOrUnder(string path, string root) { return SameOrUnder(path, root); }
+
+        /// <summary>
+        /// The large-file finder lets the user send one of their OWN files to the Recycle Bin. That is
+        /// allowed only for a plain file that is not part of Windows, an installed program, any
+        /// app's data, or another user's profile, and that no link redirects.
+        /// </summary>
+        public static bool CanRecycleUserFile(string path)
+        {
+            Init();
+            string p = Norm(path);
+            if (p.Length == 0 || Depth(p) < 1) return false;
+            if (SameOrUnder(p, _win) || SameOrUnder(p, _pf) || SameOrUnder(p, _pf86) || SameOrUnder(p, _programData)) return false;
+            if (SameOrUnder(p, _users) && !IsUnder(p, _profile)) return false;                 // other users, Public, Default
+            if (SameOrUnder(p, Path.Combine(_profile, "AppData"))) return false;                // app data is not a personal file
+            foreach (string part in p.Split('\\'))
+                if (part.Equals("$Recycle.Bin", StringComparison.OrdinalIgnoreCase) || part.Equals("System Volume Information", StringComparison.OrdinalIgnoreCase)) return false;
+            try
+            {
+                FileInfo fi = new FileInfo(p);
+                if (!fi.Exists || IsReparsePoint(fi)) return false;
+                if ((fi.Attributes & FileAttributes.System) != 0) return false;                  // pagefile, hiberfil and similar
+            }
+            catch { return false; }
+            return ResolvesToItself(p);
+        }
+
         /// <summary>
         /// True when no junction or symbolic link is involved anywhere in the path: Windows resolves
         /// it to exactly the same location. Used to refuse redirected folders outright.

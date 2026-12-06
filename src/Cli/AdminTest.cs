@@ -1,0 +1,262 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Text;
+using System.Threading;
+using Microsoft.Win32;
+using TuneForge.Core;
+
+namespace TuneForge.Cli
+{
+    /// <summary>
+    /// The administrator walkthrough: exercises every feature that needs elevation, once, and
+    /// writes a report. Run it from an elevated prompt (tools\admin-walkthrough.ps1 does this).
+    ///
+    /// What it changes on the PC: it asks Windows for one restore point. Everything else is
+    /// read-only, or happens to throw-away files, folders and registry values that this test
+    /// creates and removes itself. It does not clean real data and does not install drivers.
+    /// </summary>
+    static class AdminTest
+    {
+        static StringBuilder _report = new StringBuilder();
+        static int _pass, _fail;
+
+        static void Line(string s) { Console.WriteLine(s); _report.AppendLine(s); }
+        static void Pass(string what, string detail) { _pass++; Line("PASS  " + what + (string.IsNullOrEmpty(detail) ? "" : "  -  " + detail)); }
+        static void Fail(string what, string detail) { _fail++; Line("FAIL  " + what + (string.IsNullOrEmpty(detail) ? "" : "  -  " + detail)); }
+        static void Info(string what) { Line("INFO  " + what); }
+        static void Check(bool ok, string what, string detail) { if (ok) Pass(what, detail); else Fail(what, detail); }
+
+        public static int Run(string reportPath, string setupExe)
+        {
+            Line("TuneForge administrator walkthrough  " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
+            Line("Elevated: " + Elevation.IsElevated + "   User: " + Environment.UserName + "   Version: " + AppInfo.Version);
+            Line("");
+            if (!Elevation.IsElevated)
+            {
+                Fail("Running as administrator", "this walkthrough must be started elevated");
+                Save(reportPath);
+                return 2;
+            }
+            // Keep the test's own actions out of the real history and settings.
+            string scratch = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Temp", "tf-admintest-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+            Directory.CreateDirectory(scratch);
+            AppPaths.HistoryFileOverride = Path.Combine(scratch, "history.log");
+            Settings.FileOverride = Path.Combine(scratch, "settings.json");
+            try
+            {
+                Step("Drive health details (SMART counters)", DriveCounters);
+                Step("System-wide cleaning categories (scan only)", ScanSystemCategories);
+                Step("Elevated delete engine on a system folder (throw-away files)", delegate { ElevatedCleanSandbox(scratch); });
+                Step("All-users startup toggle (throw-away entry)", MachineStartupToggle);
+                Step("Refusals while elevated", ElevatedRefusals);
+                Step("Restore point", RestorePoint);
+                Step("DISM component store check", DismCheck);
+                Step("Driver export (one driver, to a throw-away folder)", delegate { DriverExport(scratch); });
+                Step("Windows Update driver search", DriverSearch);
+                Step("All-users install and uninstall (test folder)", delegate { InstallRoundTrip(setupExe); });
+            }
+            finally
+            {
+                try { Directory.Delete(scratch, true); } catch { }
+            }
+            Line("");
+            Line("Not exercised here, on purpose: cleaning real system files, installing drivers, a full driver backup, SFC, DISM repair.");
+            Line(_fail == 0 ? "RESULT: all " + _pass + " checks passed" : "RESULT: " + _fail + " failed, " + _pass + " passed");
+            Save(reportPath);
+            return _fail == 0 ? 0 : 1;
+        }
+
+        static void Save(string path)
+        {
+            if (string.IsNullOrEmpty(path)) return;
+            try { File.WriteAllText(path, _report.ToString(), Encoding.UTF8); } catch (Exception ex) { Console.WriteLine("Could not write report: " + ex.Message); }
+        }
+
+        static void Step(string name, Action body)
+        {
+            Line("");
+            Line("== " + name);
+            Stopwatch sw = Stopwatch.StartNew();
+            try { body(); }
+            catch (Exception ex) { Fail(name, ex.GetType().Name + ": " + ex.Message); }
+            Line("   (" + sw.ElapsedMilliseconds + " ms)");
+        }
+
+        static void Touch(string path, int ageHours)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            File.WriteAllText(path, new string('x', 1000));
+            DateTime t = DateTime.UtcNow.AddHours(-ageHours);
+            File.SetCreationTimeUtc(path, t);
+            File.SetLastWriteTimeUtc(path, t);
+        }
+
+        // ------------------------------------------------------------------
+        static void DriveCounters()
+        {
+            HealthResult disk = HealthChecks.RunAll(null).Find(delegate(HealthResult h) { return h.Id == "disk-health"; });
+            if (disk == null) { Fail("Drive health check ran", "no result"); return; }
+            foreach (string l in (disk.Detail ?? "").Split('\n')) Info(l);
+            Check(disk.Detail != null && (disk.Detail.Contains("°C") || disk.Detail.Contains("wear") || disk.Detail.Contains("power-on")),
+                "Temperature, wear or power-on hours are readable when elevated", disk.Summary);
+        }
+
+        static void ScanSystemCategories()
+        {
+            string[] ids = { "win-temp", "wu-cache", "do-cache", "old-logs" };
+            foreach (CleanCategory c in CleanerEngine.BuildCatalog())
+            {
+                if (Array.IndexOf(ids, c.Id) < 0) continue;
+                CategoryScan s = CleanerEngine.Scan(c, CancellationToken.None);
+                Check(s.Availability != CleanAvailability.NeedsAdmin, c.Name + " is available", Fmt.Bytes(s.Bytes) + " in " + s.Files + " files, state " + s.Availability + ", " + c.Locations.Count + " location(s)");
+            }
+        }
+
+        static void ElevatedCleanSandbox(string scratch)
+        {
+            string root = Path.Combine(scratch, "cleanroot");
+            string precious = Path.Combine(scratch, "precious");
+            Touch(Path.Combine(root, "old1.tmp"), 72);
+            Touch(Path.Combine(root, "sub", "old2.tmp"), 72);
+            Touch(Path.Combine(root, "fresh.tmp"), 0);
+            Touch(Path.Combine(root, "readonly.tmp"), 72);
+            File.SetAttributes(Path.Combine(root, "readonly.tmp"), FileAttributes.ReadOnly);
+            Touch(Path.Combine(precious, "important.txt"), 72);
+            string junction = Path.Combine(root, "link");
+            ProcessRunner.Run(ProcessRunner.System32("cmd.exe"), "/c mklink /J \"" + junction + "\" \"" + precious + "\"", 10000);
+
+            Check(SafePath.IsValidCleanRoot(root), "A folder under Windows\\Temp is an allowed cleaning root", root);
+            CleanCategory cat = new CleanCategory();
+            cat.Id = "admintest"; cat.Name = "Admin walkthrough sandbox"; cat.Group = "Test";
+            cat.Locations.Add(new CleanLocation(root, "*", true, 24));
+            CategoryScan scan = CleanerEngine.Scan(cat, CancellationToken.None);
+            Check(scan.Files == 3, "Scan finds the 3 old files and ignores the junction", "found " + scan.Files);
+            CleanOutcome o = CleanerEngine.Clean(scan, CancellationToken.None, null);
+            Check(o.Deleted == 3 && o.BytesFreed == 3000, "Handle-based delete works elevated (including a read-only file)", "deleted " + o.Deleted + ", skipped " + o.Skipped);
+            Check(File.Exists(Path.Combine(root, "fresh.tmp")), "A file newer than 24 hours is kept", "");
+            Check(!Directory.Exists(Path.Combine(root, "sub")), "The emptied sub-folder is removed", "");
+            Check(File.Exists(Path.Combine(precious, "important.txt")), "Data behind the junction is untouched", "");
+
+            // The elevated attack: a path that looks inside the root but really points elsewhere.
+            CategoryScan forged = new CategoryScan();
+            forged.Category = cat;
+            ScanFile via = new ScanFile();
+            via.Path = Path.Combine(junction, "important.txt"); via.Size = 1000; via.Root = root;
+            forged.Items.Add(via); forged.Files = 1;
+            CleanOutcome fo = CleanerEngine.Clean(forged, CancellationToken.None, null);
+            Check(fo.Deleted == 0 && File.Exists(Path.Combine(precious, "important.txt")), "A delete redirected through a junction is refused while elevated", "");
+
+            // A system folder must be refused even for an administrator.
+            CleanCategory bad = new CleanCategory();
+            bad.Id = "bad"; bad.Name = "Forbidden root"; bad.Group = "Test";
+            string inf = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "INF");
+            bad.Locations.Add(new CleanLocation(inf, "*.pnf", false, 0));
+            Check(CleanerEngine.Scan(bad, CancellationToken.None).Files == 0, "Windows\\INF is refused as a cleaning root even when elevated", "");
+            try { Directory.Delete(junction, false); } catch { }
+        }
+
+        static void MachineStartupToggle()
+        {
+            const string run = @"Software\Microsoft\Windows\CurrentVersion\Run";
+            const string approved = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
+            string name = "TuneForgeAdminTest-" + Guid.NewGuid().ToString("N").Substring(0, 6);
+            using (RegistryKey hklm = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64))
+            {
+                try
+                {
+                    using (RegistryKey k = hklm.CreateSubKey(run)) k.SetValue(name, "\"C:\\tf-admintest-nothing.exe\" --never");
+                    Predicate<StartupItem> mine = delegate(StartupItem i) { return i.Command.IndexOf("tf-admintest-nothing.exe", StringComparison.OrdinalIgnoreCase) >= 0; };
+                    StartupItem item = StartupManager.List(false).Find(mine);
+                    Check(item != null && item.Enabled && item.RequiresAdmin, "An all-users Run entry is listed", item == null ? "not found" : item.Location);
+                    if (item == null) return;
+                    StartupManager.SetEnabled(item, false);
+                    StartupItem again = StartupManager.List(false).Find(mine);
+                    Check(again != null && !again.Enabled, "It can be disabled", "");
+                    StartupManager.SetEnabled(item, true);
+                    again = StartupManager.List(false).Find(mine);
+                    Check(again != null && again.Enabled, "And enabled again", "");
+                }
+                finally
+                {
+                    try { using (RegistryKey k = hklm.OpenSubKey(run, true)) if (k != null) k.DeleteValue(name, false); } catch { }
+                    try { using (RegistryKey k = hklm.OpenSubKey(approved, true)) if (k != null) k.DeleteValue(name, false); } catch { }
+                }
+            }
+            int tasks = 0;
+            foreach (StartupItem i in StartupManager.List(true)) if (i.Kind == StartupKind.ScheduledTask) tasks++;
+            Info(tasks + " logon scheduled tasks are visible when elevated");
+        }
+
+        static void ElevatedRefusals()
+        {
+            InstalledApp perUser = new InstalledApp();
+            perUser.Name = "Per-user test app"; perUser.MachineWide = false; perUser.UninstallString = "\"C:\\tf-admintest-nothing.exe\" /uninstall";
+            string err;
+            bool started = Uninstaller.Start(perUser, false, CancellationToken.None, out err);
+            Check(!started && err != null && err.Contains("administrator"), "A per-user uninstaller is not launched with administrator rights", err);
+            string werr;
+            List<SoftwareUpdate> ups = Winget.ListUpgrades(CancellationToken.None, out werr);
+            Check(ups.Count == 0 && werr == Winget.ElevatedMessage, "winget is not run with administrator rights", "");
+        }
+
+        static void RestorePoint()
+        {
+            string msg;
+            bool ok = Maintenance.CreateRestorePoint("TuneForge administrator walkthrough", out msg);
+            Check(ok, "Windows accepted the restore point request", msg);
+        }
+
+        static void DismCheck()
+        {
+            List<string> lines = new List<string>();
+            ProcessResult r = Maintenance.DismCheckHealth(delegate(string l) { if (!string.IsNullOrWhiteSpace(l)) lines.Add(l.Trim()); }, CancellationToken.None);
+            for (int i = Math.Max(0, lines.Count - 3); i < lines.Count; i++) Info(lines[i]);
+            Check(r.Started && !r.TimedOut && r.ExitCode == 0, "DISM /CheckHealth ran", "exit code " + r.ExitCode);
+        }
+
+        static void DriverExport(string scratch)
+        {
+            DriverInfo pick = DriverInventory.List().Find(delegate(DriverInfo d) { return d.InfName.StartsWith("oem", StringComparison.OrdinalIgnoreCase); });
+            if (pick == null) { Info("No vendor driver found to export"); return; }
+            string dir = Path.Combine(scratch, "driver-export");
+            ProcessResult r = DriverInventory.BackupDrivers(dir, null, CancellationToken.None, pick.InfName);
+            int files = Directory.Exists(dir) ? Directory.GetFiles(dir, "*", SearchOption.AllDirectories).Length : 0;
+            Check(r.Success && files > 0, "pnputil exported " + pick.InfName + " (" + pick.DeviceName + ")", files + " files, exit code " + r.ExitCode);
+        }
+
+        static void DriverSearch()
+        {
+            List<WuUpdate> ups = WindowsUpdateClient.Search(true);
+            Pass("Windows Update answered the driver search", ups.Count + " driver update(s) offered");
+            foreach (WuUpdate u in ups) Info(u.Title);
+        }
+
+        static void InstallRoundTrip(string setupExe)
+        {
+            if (string.IsNullOrEmpty(setupExe) || !File.Exists(setupExe)) { Info("Setup program not supplied; skipped"); return; }
+            const string key = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\TuneForge";
+            using (RegistryKey hklm = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64))
+            {
+                using (RegistryKey existing = hklm.OpenSubKey(key))
+                    if (existing != null) { Info("TuneForge is already installed for all users; skipped so the real install is not disturbed"); return; }
+
+                string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "TuneForge-WalkthroughTest");
+                string lnk = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms), "TuneForge.lnk");
+                ProcessResult ins = ProcessRunner.Run(setupExe, "/silent /nolaunch \"/dir=" + dir + "\"", 120000);
+                bool registered;
+                using (RegistryKey k = hklm.OpenSubKey(key)) registered = k != null && string.Equals(Convert.ToString(k.GetValue("InstallLocation")), dir, StringComparison.OrdinalIgnoreCase);
+                Check(ins.ExitCode == 0 && File.Exists(Path.Combine(dir, "TuneForge.exe")) && File.Exists(Path.Combine(dir, "Uninstall.exe")), "Installed into Program Files", dir);
+                Check(registered, "Registered in Add/Remove Programs for all users", "");
+                Check(File.Exists(lnk), "Start Menu shortcut created for all users", "");
+
+                ProcessResult un = ProcessRunner.Run(Path.Combine(dir, "Uninstall.exe"), "/uninstall /silent", 120000);
+                for (int i = 0; i < 20 && Directory.Exists(dir); i++) Thread.Sleep(500); // the last file is removed just after the uninstaller exits
+                bool gone;
+                using (RegistryKey k = hklm.OpenSubKey(key)) gone = k == null;
+                Check(un.ExitCode == 0 && !Directory.Exists(dir) && gone && !File.Exists(lnk), "Uninstall removed the folder, the registration and the shortcut", "exit code " + un.ExitCode + ", folder left: " + Directory.Exists(dir));
+            }
+        }
+    }
+}

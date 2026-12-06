@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -8,11 +9,14 @@ using TuneForge.Core;
 
 namespace TuneForge.App.Pages
 {
-    public class AppRow
+    public class AppRow : Observable
     {
+        bool _selected;
         public InstalledApp App { get; private set; }
+        public Action Changed;
         public AppRow(InstalledApp a) { App = a; }
         public string Name { get { return App.Name; } }
+        public bool Selected { get { return _selected; } set { if (Set(ref _selected, value) && Changed != null) Changed(); } }
         public string SubLine
         {
             get
@@ -31,16 +35,20 @@ namespace TuneForge.App.Pages
     public class LeftoverRow : Observable
     {
         bool _selected;
+        readonly string _owner;
         public Leftover Item { get; private set; }
-        public LeftoverRow(Leftover l)
+
+        /// <param name="owner">App name shown in front of the reason when several apps were uninstalled together.</param>
+        /// <param name="allowPreselect">False when the app may still be installed: nothing is ticked for the user.</param>
+        public LeftoverRow(Leftover l, string owner, bool allowPreselect)
         {
-            Item = l;
-            _selected = l.Confidence == LeftoverConfidence.VeryGood && CanSelect;
+            Item = l; _owner = owner;
+            _selected = allowPreselect && l.Confidence == LeftoverConfidence.VeryGood && CanSelect;
         }
         public bool Selected { get { return _selected; } set { Set(ref _selected, value); } }
         public bool CanSelect { get { return !Item.RequiresAdmin || Elevation.IsElevated; } }
         public string Path { get { return Item.Path; } }
-        public string Reason { get { return Item.Reason + (CanSelect ? "" : ". Needs administrator rights to remove."); } }
+        public string Reason { get { return (_owner == null ? "" : _owner + ": ") + Item.Reason + (CanSelect ? "" : ". Needs administrator rights to remove."); } }
         public string SizeText { get { return Item.Kind == LeftoverKind.RegistryKey ? "Registry" : Fmt.Bytes(Item.Size); } }
         public string ConfidenceText
         {
@@ -56,10 +64,12 @@ namespace TuneForge.App.Pages
     {
         List<InstalledApp> _desktop = new List<InstalledApp>();
         List<InstalledApp> _store;
+        List<AppRow> _rows = new List<AppRow>();
+        readonly HashSet<InstalledApp> _ticked = new HashSet<InstalledApp>();
         bool _loaded, _working;
         CancellationTokenSource _waitCts;
         List<LeftoverRow> _leftovers;
-        string _leftoverApp;
+        string _leftoverName;
 
         public UninstallerPage() { InitializeComponent(); }
 
@@ -79,7 +89,7 @@ namespace TuneForge.App.Pages
             ApplyFilter();
         }
 
-        async void LoadStore()
+        async Task LoadStoreAsync()
         {
             Busy.Visibility = Visibility.Visible;
             try { _store = await Ui.Bg<List<InstalledApp>>(InstalledApps.ListStore); }
@@ -88,10 +98,11 @@ namespace TuneForge.App.Pages
             ApplyFilter();
         }
 
-        void OnTabChanged(object sender, RoutedEventArgs e)
+        async void OnTabChanged(object sender, RoutedEventArgs e)
         {
             if (!_loaded) return;
-            if (TabStore.IsChecked == true && _store == null) { AppList.ItemsSource = null; LoadStore(); }
+            _ticked.Clear();
+            if (TabStore.IsChecked == true && _store == null) { AppList.ItemsSource = null; await LoadStoreAsync(); }
             else ApplyFilter();
         }
 
@@ -115,11 +126,30 @@ namespace TuneForge.App.Pages
             else if (SortDate.IsChecked == true) shown.Sort(delegate(InstalledApp a, InstalledApp b) { return (b.InstallDate ?? DateTime.MinValue).CompareTo(a.InstallDate ?? DateTime.MinValue); });
             else shown.Sort(delegate(InstalledApp a, InstalledApp b) { return string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase); });
 
-            List<AppRow> rows = new List<AppRow>();
-            foreach (InstalledApp a in shown) rows.Add(new AppRow(a));
-            AppList.ItemsSource = rows;
+            // Ticks survive searching and sorting, but only for apps that still exist.
+            _ticked.RemoveWhere(delegate(InstalledApp a) { return !source.Contains(a); });
+            _rows = new List<AppRow>();
+            foreach (InstalledApp a in shown)
+            {
+                AppRow row = new AppRow(a);
+                if (_ticked.Contains(a)) row.Selected = true;
+                InstalledApp captured = a;
+                AppRow capturedRow = row;
+                row.Changed = delegate { if (capturedRow.Selected) _ticked.Add(captured); else _ticked.Remove(captured); UpdateBatchButton(); };
+                _rows.Add(row);
+            }
+            AppList.ItemsSource = _rows;
             Summary.Text = source.Count + (store ? " Store apps" : " desktop apps") + (total > 0 ? ", about " + Fmt.Bytes(total) + " reported" : "") +
                            ". Each app's own uninstaller runs first; you review leftovers before anything is removed.";
+            UpdateBatchButton();
+        }
+
+        void UpdateBatchButton()
+        {
+            int n = _ticked.Count;
+            BatchButton.Visibility = n > 0 ? Visibility.Visible : Visibility.Collapsed;
+            BatchButton.Content = "Uninstall " + n + " selected";
+            BatchButton.IsEnabled = !_working;
         }
 
         async void OnUninstallClick(object sender, RoutedEventArgs e)
@@ -128,72 +158,97 @@ namespace TuneForge.App.Pages
             if (row == null) return;
             if (_working) { Ui.Shell.ShowToast("Finish the current uninstall first."); return; }
             InstalledApp app = row.App;
-
             string msg = app.IsStoreApp
                 ? "This removes the Store app for your account. You can reinstall it from the Microsoft Store."
                 : "The app's own uninstaller will open. When it finishes, TuneForge looks for leftover files and registry keys and shows them to you first.";
             if (!await Ui.Shell.Confirm("Uninstall " + app.Name + "?", msg, "Uninstall", true)) return;
+            List<InstalledApp> one = new List<InstalledApp>();
+            one.Add(app);
+            await UninstallMany(one);
+        }
 
+        async void OnBatchClick(object sender, RoutedEventArgs e)
+        {
+            if (_working) { Ui.Shell.ShowToast("Finish the current uninstall first."); return; }
+            List<InstalledApp> apps = new List<InstalledApp>(_ticked);
+            if (apps.Count == 0) return;
+            apps.Sort(delegate(InstalledApp a, InstalledApp b) { return string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase); });
+            string names = "";
+            for (int i = 0; i < apps.Count && i < 8; i++) names += "\n• " + apps[i].Name;
+            if (apps.Count > 8) names += "\n• and " + (apps.Count - 8) + " more";
+            if (!await Ui.Shell.Confirm("Uninstall " + apps.Count + " apps?",
+                "Each app's own uninstaller runs, one after another. Answer each one as it appears. Leftovers from all of them are shown together at the end for you to review." + names,
+                "Uninstall " + apps.Count, true)) return;
+            await UninstallMany(apps);
+        }
+
+        /// <summary>Runs the uninstallers one at a time, then offers every leftover in a single review.</summary>
+        async Task UninstallMany(List<InstalledApp> apps)
+        {
             _working = true;
-            WaitTitle.Text = "Uninstalling " + app.Name + "…";
-            WaitBar.Visibility = Visibility.Visible;
-            _waitCts = new CancellationTokenSource();
-            CancellationToken ct = _waitCts.Token;
-            string error = null;
-            bool started = false;
-            try
+            UpdateBatchButton();
+            List<LeftoverRow> allLeftovers = new List<LeftoverRow>();
+            List<string> problems = new List<string>();
+            int removed = 0;
+            bool storeTouched = false;
+            bool many = apps.Count > 1;
+
+            for (int i = 0; i < apps.Count; i++)
             {
-                started = await Ui.Bg<bool>(delegate
+                InstalledApp app = apps[i];
+                WaitTitle.Text = "Uninstalling " + app.Name + (many ? "  (" + (i + 1) + " of " + apps.Count + ")" : "") + "…";
+                WaitBar.Visibility = Visibility.Visible;
+                _waitCts = new CancellationTokenSource();
+                CancellationToken ct = _waitCts.Token;
+                string error = null;
+                bool started = false;
+                try
                 {
-                    string err;
-                    bool ok = Uninstaller.Start(app, false, ct, out err);
-                    error = err;
-                    if (ok && !app.IsStoreApp) Uninstaller.WaitUntilRemoved(app, 600, ct); // many uninstallers hand over to a helper process
-                    return ok;
-                });
+                    started = await Ui.Bg<bool>(delegate
+                    {
+                        string err;
+                        bool ok = Uninstaller.Start(app, false, ct, out err);
+                        error = err;
+                        if (ok && !app.IsStoreApp) Uninstaller.WaitUntilRemoved(app, 600, ct); // many uninstallers hand over to a helper process
+                        return ok;
+                    });
+                }
+                catch (Exception ex) { error = ex.Message; }
+                _waitCts.Dispose(); _waitCts = null;
+
+                if (!started) { problems.Add(app.Name + ": " + (error ?? "the uninstaller did not start")); continue; }
+                if (app.IsStoreApp) { removed++; storeTouched = true; continue; }
+
+                // Leftover scan against a fresh list of what is still installed.
+                WaitTitle.Text = "Looking for leftovers from " + app.Name + "…";
+                try
+                {
+                    List<InstalledApp> fresh = await Ui.Bg<List<InstalledApp>>(InstalledApps.ListDesktop);
+                    bool stillThere = await Ui.Bg<bool>(delegate { return Uninstaller.IsStillInstalled(app); });
+                    List<Leftover> found = await Ui.Bg<List<Leftover>>(delegate { return LeftoverScanner.Scan(app, fresh); });
+                    _desktop = fresh;
+                    if (stillThere) problems.Add(app.Name + " still appears to be installed");
+                    else removed++;
+                    foreach (Leftover l in found) allLeftovers.Add(new LeftoverRow(l, many ? app.Name : null, !stillThere));
+                }
+                catch (Exception ex) { problems.Add(app.Name + ": leftover scan failed (" + ex.Message + ")"); }
             }
-            catch (Exception ex) { error = ex.Message; }
+
             WaitBar.Visibility = Visibility.Collapsed;
-            _waitCts.Dispose(); _waitCts = null;
-
-            if (!started)
-            {
-                _working = false;
-                Ui.Shell.ShowToast("Uninstall did not start: " + (error ?? "unknown error"));
-                return;
-            }
-
-            if (app.IsStoreApp)
-            {
-                _working = false;
-                Ui.Shell.ShowToast(app.Name + " was removed.");
-                _store = null;
-                LoadStore();
-                return;
-            }
-
-            // Leftover scan against the fresh list of what is still installed.
-            Busy.Visibility = Visibility.Visible;
-            List<Leftover> found = new List<Leftover>();
-            bool stillThere = false;
-            try
-            {
-                List<InstalledApp> fresh = await Ui.Bg<List<InstalledApp>>(InstalledApps.ListDesktop);
-                stillThere = await Ui.Bg<bool>(delegate { return Uninstaller.IsStillInstalled(app); });
-                found = await Ui.Bg<List<Leftover>>(delegate { return LeftoverScanner.Scan(app, fresh); });
-                _desktop = fresh;
-            }
-            catch (Exception ex) { Ui.Shell.ShowToast("Leftover scan failed: " + ex.Message); }
-            Busy.Visibility = Visibility.Hidden;
             _working = false;
+            _ticked.Clear();
+            if (storeTouched) { _store = null; if (TabStore.IsChecked == true) await LoadStoreAsync(); }
             ApplyFilter();
 
-            if (found.Count == 0)
+            string summary = removed + (removed == 1 ? " app" : " apps") + " uninstalled.";
+            if (problems.Count > 0) summary += " " + problems[0] + (problems.Count > 1 ? " (and " + (problems.Count - 1) + " more)" : "") + ".";
+            if (allLeftovers.Count == 0)
             {
-                Ui.Shell.ShowToast(stillThere ? app.Name + " still appears to be installed. No leftovers were touched." : app.Name + " was uninstalled cleanly. No leftovers found.");
+                Ui.Shell.ShowToast(summary + (removed > 0 ? " No leftovers found." : ""));
                 return;
             }
-            ShowLeftovers(app, found, stillThere);
+            if (problems.Count > 0) Ui.Shell.ShowToast(summary);
+            ShowLeftovers(many ? apps.Count + " apps" : apps[0].Name, allLeftovers);
         }
 
         void OnSkipWaitClick(object sender, RoutedEventArgs e)
@@ -201,20 +256,14 @@ namespace TuneForge.App.Pages
             if (_waitCts != null) _waitCts.Cancel();
         }
 
-        void ShowLeftovers(InstalledApp app, List<Leftover> found, bool stillInstalled)
+        void ShowLeftovers(string name, List<LeftoverRow> rows)
         {
-            _leftoverApp = app.Name;
-            _leftovers = new List<LeftoverRow>();
-            foreach (Leftover l in found)
-            {
-                LeftoverRow r = new LeftoverRow(l);
-                if (stillInstalled) r.Selected = false; // never pre-select when the app may still be installed
-                _leftovers.Add(r);
-            }
-            LeftoverTitle.Text = "Leftovers from " + app.Name;
-            LeftoverIntro.Text = stillInstalled
-                ? "This app still appears to be installed, so nothing is pre-selected. Only remove items if you are sure the uninstall finished."
-                : found.Count + " item(s) were left behind. Only the very likely ones are pre-selected. Untick anything you want to keep.";
+            _leftoverName = name;
+            _leftovers = rows;
+            int preselected = 0;
+            foreach (LeftoverRow r in rows) if (r.Selected) preselected++;
+            LeftoverTitle.Text = "Leftovers from " + name;
+            LeftoverIntro.Text = rows.Count + " item(s) were left behind, " + preselected + " ticked for you. Only very likely leftovers are ticked, and nothing is ticked for an app that may still be installed. Untick anything you want to keep.";
             LeftoverList.ItemsSource = _leftovers;
             AppsView.Visibility = Visibility.Collapsed;
             LeftoverView.Visibility = Visibility.Visible;
@@ -236,7 +285,7 @@ namespace TuneForge.App.Pages
 
             RemoveLeftoversButton.IsEnabled = false;
             LeftoverRemoval result = null;
-            string name = _leftoverApp;
+            string name = _leftoverName;
             try { result = await Ui.Bg<LeftoverRemoval>(delegate { return LeftoverScanner.Remove(chosen, name); }); }
             catch (Exception ex) { Ui.Shell.ShowToast("Removal failed: " + ex.Message); }
             RemoveLeftoversButton.IsEnabled = true;

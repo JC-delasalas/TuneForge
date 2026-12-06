@@ -1,0 +1,81 @@
+<UserControl x:Class="TuneForge.App.Pages.LargeFilesPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid Margin="30,24,24,18">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+        <Grid>
+            <StackPanel>
+                <TextBlock Text="Large files" Style="{StaticResource H1}"/>
+                <TextBlock Style="{StaticResource Dim}" FontSize="13" Margin="0,4,0,0" MaxWidth="640" HorizontalAlignment="Left"
+                           Text="Finds your biggest personal files: old downloads, disk images, recordings. Windows, installed programs and app data are never listed. Nothing is removed unless you tick it and confirm, and it goes to the Recycle Bin."/>
+            </StackPanel>
+            <Button x:Name="ScanButton" Style="{StaticResource BtnPrimary}" Content="Scan" HorizontalAlignment="Right" VerticalAlignment="Top" Click="OnScanClick"/>
+        </Grid>
+
+        <Grid Grid.Row="1" Margin="0,16,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <StackPanel Orientation="Horizontal">
+                <TextBlock Text="LOOK IN" Style="{StaticResource Label}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                <ItemsControl x:Name="Scopes">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <RadioButton GroupName="scope" Style="{StaticResource Chip}" Content="{Binding Label}" IsChecked="{Binding Selected, Mode=TwoWay}" ToolTip="{Binding Root}"/>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal">
+                <TextBlock Text="AT LEAST" Style="{StaticResource Label}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                <RadioButton x:Name="Size100" GroupName="size" Style="{StaticResource Chip}" Content="100 MB" Tag="100" Checked="OnSizeChanged"/>
+                <RadioButton x:Name="Size500" GroupName="size" Style="{StaticResource Chip}" Content="500 MB" Tag="500" Checked="OnSizeChanged"/>
+                <RadioButton x:Name="Size1000" GroupName="size" Style="{StaticResource Chip}" Content="1 GB" Tag="1000" Margin="0" Checked="OnSizeChanged"/>
+            </StackPanel>
+        </Grid>
+
+        <Border Grid.Row="2" Style="{StaticResource CardBox}" Margin="0,12,0,12" Padding="20,14">
+            <Grid>
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock x:Name="Summary" FontWeight="SemiBold" FontSize="14" Text="Choose where to look, then Scan."/>
+                    <TextBlock x:Name="SelectedLine" Style="{StaticResource Dim}" Margin="0,2,0,0" Text="Nothing selected."/>
+                </StackPanel>
+                <Button x:Name="RecycleButton" Style="{StaticResource Btn}" Content="Move selected to Recycle Bin" HorizontalAlignment="Right" VerticalAlignment="Center" IsEnabled="False" Click="OnRecycleClick"/>
+                <ProgressBar x:Name="Busy" IsIndeterminate="True" Height="3" VerticalAlignment="Bottom" Margin="0,0,0,-9" Visibility="Hidden"/>
+            </Grid>
+        </Border>
+
+        <ListBox x:Name="FileList" Grid.Row="3" Style="{StaticResource RowList}">
+            <ListBox.ItemTemplate>
+                <DataTemplate>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition/>
+                            <ColumnDefinition Width="96"/>
+                            <ColumnDefinition Width="92"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <CheckBox Style="{StaticResource Check}" IsChecked="{Binding Selected, Mode=TwoWay}"/>
+                        <StackPanel Grid.Column="1" Margin="14,0,12,0">
+                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="13.5" TextTrimming="CharacterEllipsis" ToolTip="{Binding Path}"/>
+                            <TextBlock Text="{Binding Folder}" Style="{StaticResource Dim}" FontSize="12" Margin="0,2,0,0" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
+                        </StackPanel>
+                        <TextBlock Grid.Column="2" Text="{Binding DateText}" Style="{StaticResource Dim}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                        <TextBlock Grid.Column="3" Text="{Binding SizeText}" FontWeight="SemiBold" FontSize="14" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                        <Button Grid.Column="4" Style="{StaticResource BtnGhost}" Content="Show in folder" FontSize="12" Margin="10,0,0,0" Click="OnShowClick"/>
+                    </Grid>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+    </Grid>
+</UserControl>

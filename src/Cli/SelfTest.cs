@@ -28,6 +28,7 @@ namespace TuneForge.Cli
             string sandbox = Path.Combine(SafePath.UserTemp, "tf-selftest-" + Guid.NewGuid().ToString("N").Substring(0, 8));
             Directory.CreateDirectory(sandbox);
             AppPaths.HistoryFileOverride = Path.Combine(sandbox, "history.log");
+            Settings.FileOverride = Path.Combine(sandbox, "settings.json");
             try
             {
                 Section("Safety guard", SafetyGuard, sandbox);
@@ -35,6 +36,8 @@ namespace TuneForge.Cli
                 Section("Command parsing", CommandParsing, sandbox);
                 Section("winget table parser", WingetParser, sandbox);
                 Section("Leftover scanner (sandbox app)", delegate(string s) { LeftoverSandbox(s, withRecycle); }, sandbox);
+                Section("Settings and exclusions", SettingsAndExclusions, sandbox);
+                Section("Large-file finder", delegate(string s) { LargeFilesTest(s, withRecycle); }, sandbox);
                 Section("Startup toggle (throw-away entry)", StartupToggle, sandbox);
                 Section("History log", HistoryLog, sandbox);
                 Section("Live read-only probes", LiveProbes, sandbox);
@@ -344,6 +347,88 @@ namespace TuneForge.Cli
                 try { if (Directory.Exists(pubDir)) Directory.Delete(pubDir, true); } catch { }
                 try { Registry.CurrentUser.DeleteSubKeyTree(regPub, false); } catch { }
             }
+        }
+
+        // ------------------------------------------------------------------
+        static void SettingsAndExclusions(string sandbox)
+        {
+            string root = Path.Combine(sandbox, "exroot");
+            Touch(Path.Combine(root, "a.tmp"), 72);
+            Touch(Path.Combine(root, "keep", "b.tmp"), 72);
+            Touch(Path.Combine(root, "keep", "deep", "c.tmp"), 72);
+            CleanCategory cat = new CleanCategory();
+            cat.Id = "ex"; cat.Name = "Exclusion test"; cat.Group = "Test";
+            cat.Locations.Add(new CleanLocation(root, "*", true, 0));
+
+            Check(CleanerEngine.Scan(cat, CancellationToken.None).Files == 3, "without exclusions all 3 files are found");
+            string err;
+            Check(Settings.AddExclusion(Path.Combine(root, "keep"), out err), "a folder can be excluded");
+            Check(!Settings.AddExclusion("relative\\path", out err) && err != null, "a relative path is rejected as an exclusion");
+            CategoryScan scan = CleanerEngine.Scan(cat, CancellationToken.None);
+            Check(scan.Files == 1, "files inside an excluded folder are not offered (found " + scan.Files + ")");
+
+            // Exclusion added after the scan: the clean must still honour it.
+            Settings.RemoveExclusion(Path.Combine(root, "keep"));
+            CategoryScan before = CleanerEngine.Scan(cat, CancellationToken.None);
+            Settings.AddExclusion(Path.Combine(root, "keep"), out err);
+            CleanOutcome o = CleanerEngine.Clean(before, CancellationToken.None, null);
+            Check(o.Deleted == 1 && File.Exists(Path.Combine(root, "keep", "b.tmp")) && File.Exists(Path.Combine(root, "keep", "deep", "c.tmp")),
+                "an exclusion added after scanning is still honoured when cleaning");
+
+            // Settings survive a reload and cannot be tampered into something dangerous.
+            Settings.Reload();
+            Check(Settings.ExcludedPaths.Count == 1, "exclusions are saved and loaded again");
+            Settings.TempMinAgeHours = 1;
+            Check(Settings.TempMinAgeHours == 24, "the temp-file age cannot be set below 24 hours");
+            Settings.TempMinAgeHours = 72;
+            Settings.Reload();
+            Check(Settings.TempMinAgeHours == 72, "a longer temp-file age is saved");
+            File.WriteAllText(Settings.FileOverride, "{\"tempMinAgeHours\":0,\"excludedPaths\":[\"..\\\\..\\\\x\",\"\\\\\\\\server\\\\share\"]}");
+            Settings.Reload();
+            Check(Settings.TempMinAgeHours == 24 && Settings.ExcludedPaths.Count == 0, "a tampered settings file falls back to safe values");
+            File.WriteAllText(Settings.FileOverride, "this is not json");
+            Settings.Reload();
+            Check(Settings.TempMinAgeHours == 24, "a corrupt settings file is ignored");
+            File.Delete(Settings.FileOverride);
+            Settings.Reload();
+        }
+
+        // ------------------------------------------------------------------
+        static void LargeFilesTest(string sandbox, bool withRecycle)
+        {
+            string root = Path.Combine(sandbox, "bigroot");
+            Directory.CreateDirectory(root);
+            File.WriteAllBytes(Path.Combine(root, "big.bin"), new byte[3 * 1024 * 1024]);
+            File.WriteAllBytes(Path.Combine(root, "bigger.bin"), new byte[5 * 1024 * 1024]);
+            File.WriteAllBytes(Path.Combine(root, "small.bin"), new byte[1000]);
+            List<LargeFile> found = LargeFileFinder.Scan(root, 1024 * 1024, 10, CancellationToken.None, null);
+            Check(found.Count == 2 && found[0].Name == "bigger.bin", "finds files over the size limit, largest first (" + found.Count + ")");
+            Check(LargeFileFinder.Scan(root, 1024 * 1024, 1, CancellationToken.None, null).Count == 1, "the result count is capped");
+
+            string win = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+            string profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            Check(!SafePath.CanRecycleUserFile(Path.Combine(win, "explorer.exe")), "a Windows file can never be recycled from the large-file list");
+            Check(!SafePath.CanRecycleUserFile(Path.Combine(root, "big.bin")), "a file under AppData can never be recycled from the large-file list");
+            Check(!SafePath.CanRecycleUserFile(profile), "a folder is never accepted, only single files");
+            Check(!SafePath.CanRecycleUserFile(Path.Combine(Path.GetDirectoryName(profile), "Public", "x.bin")), "another profile's files are refused");
+            RecycleResult refused = LargeFileFinder.Recycle(found);
+            Check(refused.Moved == 0 && refused.Refused.Count == 2 && File.Exists(Path.Combine(root, "big.bin")), "refused files are left in place and reported");
+
+            if (withRecycle)
+            {
+                string mine = Path.Combine(profile, "tuneforge-selftest-" + Guid.NewGuid().ToString("N").Substring(0, 6) + ".bin");
+                try
+                {
+                    File.WriteAllBytes(mine, new byte[2048]);
+                    LargeFile lf = new LargeFile();
+                    lf.Path = mine; lf.Size = 2048;
+                    Check(SafePath.CanRecycleUserFile(mine), "a personal file in the profile is accepted");
+                    RecycleResult r = LargeFileFinder.Recycle(new LargeFile[] { lf });
+                    Check(r.Moved == 1 && !File.Exists(mine), "and is moved to the Recycle Bin");
+                }
+                finally { try { if (File.Exists(mine)) File.Delete(mine); } catch { } }
+            }
+            else Console.WriteLine("  skip  Recycle Bin move of a personal file (run with --with-recycle to include it)");
         }
 
         // ------------------------------------------------------------------

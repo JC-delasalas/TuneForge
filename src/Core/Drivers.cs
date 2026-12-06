@@ -183,10 +183,10 @@ namespace TuneForge.Core
         }
 
         /// <summary>Exports every third-party driver package with pnputil so drivers can be restored later. Needs admin.</summary>
-        public static ProcessResult BackupDrivers(string targetDir, Action<string> onLine, CancellationToken ct)
+        public static ProcessResult BackupDrivers(string targetDir, Action<string> onLine, CancellationToken ct, string infName = "*")
         {
             Directory.CreateDirectory(targetDir);
-            ProcessResult r = ProcessRunner.Run(ProcessRunner.System32("pnputil.exe"), "/export-driver * \"" + targetDir + "\"", 20 * 60 * 1000, null, onLine, ct);
+            ProcessResult r = ProcessRunner.Run(ProcessRunner.System32("pnputil.exe"), "/export-driver " + (System.Text.RegularExpressions.Regex.IsMatch(infName ?? "", @"^oem\d+\.inf$", System.Text.RegularExpressions.RegexOptions.IgnoreCase) ? infName : "*") + " \"" + targetDir + "\"", 20 * 60 * 1000, null, onLine, ct);
             History.Add("Drivers", (r.Success ? "Backed up drivers to " : "Driver backup failed for ") + targetDir);
             return r;
         }

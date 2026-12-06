@@ -10,7 +10,8 @@
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
-            <StackPanel>
+            <Button x:Name="BatchButton" Style="{StaticResource BtnDanger}" Content="Uninstall selected" HorizontalAlignment="Right" VerticalAlignment="Top" Visibility="Collapsed" Click="OnBatchClick"/>
+            <StackPanel HorizontalAlignment="Left" MaxWidth="700">
                 <TextBlock Text="Uninstaller" Style="{StaticResource H1}"/>
                 <TextBlock x:Name="Summary" Style="{StaticResource Dim}" FontSize="13" Margin="0,4,0,0"
                            Text="Runs each app's own uninstaller, then looks for files and registry keys it left behind. You review leftovers before anything is removed."/>
@@ -57,18 +58,20 @@
                     <DataTemplate>
                         <Grid>
                             <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
                                 <ColumnDefinition/>
                                 <ColumnDefinition Width="92"/>
                                 <ColumnDefinition Width="104"/>
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
-                            <StackPanel Margin="2,0,12,0">
+                            <CheckBox Style="{StaticResource Check}" IsChecked="{Binding Selected, Mode=TwoWay}" ToolTip="Tick several apps to uninstall them one after another"/>
+                            <StackPanel Grid.Column="1" Margin="14,0,12,0">
                                 <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="13.5" TextTrimming="CharacterEllipsis"/>
                                 <TextBlock Text="{Binding SubLine}" Style="{StaticResource Dim}" FontSize="12" Margin="0,2,0,0" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
                             </StackPanel>
-                            <TextBlock Grid.Column="1" Text="{Binding SizeText}" FontSize="13" HorizontalAlignment="Right" VerticalAlignment="Center"/>
-                            <TextBlock Grid.Column="2" Text="{Binding DateText}" Style="{StaticResource Dim}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
-                            <Button Grid.Column="3" Style="{StaticResource Btn}" Content="Uninstall" FontSize="12" Padding="12,6" Margin="16,0,0,0" Click="OnUninstallClick"/>
+                            <TextBlock Grid.Column="2" Text="{Binding SizeText}" FontSize="13" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                            <TextBlock Grid.Column="3" Text="{Binding DateText}" Style="{StaticResource Dim}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                            <Button Grid.Column="4" Style="{StaticResource Btn}" Content="Uninstall" FontSize="12" Padding="12,6" Margin="16,0,0,0" Click="OnUninstallClick"/>
                         </Grid>
                     </DataTemplate>
                 </ListBox.ItemTemplate>

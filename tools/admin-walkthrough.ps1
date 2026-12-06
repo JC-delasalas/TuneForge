@@ -1,0 +1,25 @@
+# Runs the administrator walkthrough once and shows its report.
+# Windows will ask for permission (UAC), because the point is to exercise the features that need it.
+#
+# What it changes on the PC: it asks Windows for one restore point. Everything else is read-only
+# or happens to throw-away files, folders and registry values that the test creates and removes:
+#   - files under C:\Windows\Temp\tf-admintest-*
+#   - one HKLM "Run" value pointing at a file that does not exist
+#   - one exported driver package (inside the same temp folder)
+#   - a test install into "C:\Program Files\TuneForge-WalkthroughTest", uninstalled again
+# It does not clean real files, install drivers, or run SFC / DISM repair.
+
+$root = Split-Path -Parent $PSScriptRoot
+$cli = Join-Path $root 'build\bin\tfcli.exe'
+$setup = Join-Path $root 'dist\TuneForgeSetup.exe'
+$report = Join-Path $root 'build\admin-report.txt'
+if (-not (Test-Path $cli)) { throw "Build first: .\build.ps1" }
+Remove-Item $report -ErrorAction SilentlyContinue
+
+try {
+    $p = Start-Process $cli -ArgumentList 'admintest', "`"$report`"", "`"$setup`"" -Verb RunAs -PassThru -Wait
+    "Walkthrough finished with exit code $($p.ExitCode)."
+} catch {
+    "The walkthrough did not start (administrator permission was not given): $($_.Exception.Message)"
+}
+if (Test-Path $report) { Get-Content $report -Encoding UTF8 } else { "No report was written." }

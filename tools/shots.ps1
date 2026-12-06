@@ -8,7 +8,7 @@ $out = Join-Path $root 'build\shots'
 New-Item -ItemType Directory -Force $out | Out-Null
 
 # Seconds each page needs before its data has loaded.
-$delay = @{ dashboard = 40; cleaner = 45; health = 30; startup = 10; apps = 8; drivers = 80; updates = 30; tools = 6 }
+$delay = @{ dashboard = 40; cleaner = 45; health = 30; startup = 10; apps = 8; drivers = 80; updates = 30; tools = 6; large = 30; settings = 5 }
 
 $procs = @()
 foreach ($page in $Pages) {

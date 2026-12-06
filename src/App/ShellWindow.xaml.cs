@@ -45,12 +45,14 @@ namespace TuneForge.App
             VersionText.Text = "VERSION " + AppInfo.Version;
             Add("dashboard", "Dashboard", "");
             Add("cleaner", "Cleaner", "");
+            Add("large", "Large files", "");
             Add("health", "Health check", "");
             Add("startup", "Startup apps", "");
             Add("apps", "Uninstaller", "");
             Add("drivers", "Drivers", "");
             Add("updates", "Software updates", "");
             Add("tools", "Tools", "");
+            Add("settings", "Settings", "");
             Nav.ItemsSource = _nav;
 
             if (Elevation.IsElevated)
@@ -109,6 +111,8 @@ namespace TuneForge.App
                 case "drivers": return new Pages.DriversPage();
                 case "updates": return new Pages.UpdatesPage();
                 case "tools": return new Pages.ToolsPage();
+                case "large": return new Pages.LargeFilesPage();
+                case "settings": return new Pages.SettingsPage();
             }
             return new Pages.DashboardPage();
         }

@@ -82,6 +82,8 @@ namespace TuneForge.Core
             return c;
         }
 
+        static string AgeText(int hours) { return hours % 24 == 0 && hours >= 48 ? (hours / 24) + " days" : hours + " hours"; }
+
         static void AddDir(CleanCategory c, params string[] parts)
         {
             string p = Path.Combine(parts);
@@ -130,15 +132,15 @@ namespace TuneForge.Core
 
             // ---------------- System ----------------
             c = Cat("user-temp", "System", "Temporary files",
-                "Your Temp folder. Only files untouched for more than 24 hours, so running installers are safe.", false, true);
+                "Your Temp folder. Only files untouched for more than " + AgeText(Settings.TempMinAgeHours) + ", so running installers are safe.", false, true);
             string temp = SafePath.UserTemp; // from the profile location, never from the TEMP/TMP variables
-            if (Directory.Exists(temp)) c.Locations.Add(new CleanLocation(temp, "*", true, 24));
+            if (Directory.Exists(temp)) c.Locations.Add(new CleanLocation(temp, "*", true, Settings.TempMinAgeHours));
             list.Add(c);
 
             c = Cat("win-temp", "System", "Windows temporary files",
-                "The system-wide Temp folder, files older than 24 hours.", true, true);
+                "The system-wide Temp folder, files older than " + AgeText(Settings.TempMinAgeHours) + ".", true, true);
             string wtemp = Path.Combine(Win, "Temp");
-            if (Directory.Exists(wtemp)) c.Locations.Add(new CleanLocation(wtemp, "*", true, 24));
+            if (Directory.Exists(wtemp)) c.Locations.Add(new CleanLocation(wtemp, "*", true, Settings.TempMinAgeHours));
             list.Add(c);
 
             c = Cat("wu-cache", "System", "Windows Update download cache",
@@ -332,6 +334,7 @@ namespace TuneForge.Core
                     try
                     {
                         if (loc.MinAgeHours > 0 && (f.LastWriteTimeUtc > cutoff || f.CreationTimeUtc > cutoff)) continue;
+                        if (Settings.IsExcluded(f.FullName)) continue; // the user's own "never clean this" list
                         ScanFile sf = new ScanFile();
                         sf.Path = f.FullName; sf.Size = f.Length; sf.Root = loc.Root; sf.MinAgeHours = loc.MinAgeHours;
                         scan.Items.Add(sf);
@@ -386,7 +389,7 @@ namespace TuneForge.Core
                             ok = SafePath.IsValidCleanRoot(root) && SafePath.ResolvesToItself(root);
                             rootOk[root] = ok;
                         }
-                        if (!ok || !SafePath.CanDeleteFile(sf.Path, root)) { outcome.Skipped++; continue; }
+                        if (!ok || !SafePath.CanDeleteFile(sf.Path, root) || Settings.IsExcluded(sf.Path)) { outcome.Skipped++; continue; }
                         if (!File.Exists(sf.Path)) continue; // already gone
 
                         // Delete through a handle: Windows reports where the handle really points, that location
