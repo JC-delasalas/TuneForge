@@ -130,17 +130,52 @@ places where the first version did trust them; rules 1, 2, 3, 9 and 10 below are
     handing one fixed command to `System32\cmd.exe`.
 11. **Every action is written to a local history log.**
 
-### 2.4.1 What is and is not verified
+### 2.4.1 Second review: more elevated-mode rules
 
-Verified on the build machine without administrator rights: 101 engine self-tests (including the
-junction-swap, redirected-root and stale-scan attacks), read-only scans of every module against the
-real system, the Windows Update driver search, the winget listing, every page of the interface, and
-a full per-user install, run and uninstall of the installer.
+A second independent review attacked the fixes above. It found the handle-based deletion sound
+(hard links, path spellings, struct layouts and directory removal were all traced), and found more
+places where the elevated app still touched user-controllable state. Rules added as a result:
 
-Not exercised, because the build session could not elevate: cleaning the system-wide categories,
-DISM and SFC runs, restore-point creation, driver installation and driver backup, changing
-all-users startup entries, and the all-users (Program Files) install path. These use documented
-Windows interfaces and share code with the tested paths, but treat the first run of each as a test.
+12. `cmd.exe` is always started with `/d`, so it never runs the per-user AutoRun command.
+13. AppData and the temp folder are derived from the profile folder itself, not from the per-user
+    "User Shell Folders" registry values.
+14. While elevated, history, error logs and registry backups are written to an administrator-only
+    folder under `ProgramData\TuneForge` (trusted only if an administrator owns it). The per-user
+    folder is only read. Settings are read-only while elevated.
+15. Settings are written atomically, store real (link-resolved) paths, and if the file exists but
+    cannot be read the cleaner deletes nothing until the settings are reset.
+16. While elevated: PowerShell is not run (Store apps are managed in standard mode), an
+    uninstaller is only started from Windows or Program Files, and the Recycle Bin (which works
+    by path, not by handle) is only used where parent folders are administrator-only.
+17. The large-file finder never lists other accounts' files or hidden system folders.
+18. Uninstalling removes only the shortcut and schedule that belong to that install.
+
+Known residual risk, not fixable inside the app: an elevated .NET process honours profiler
+environment variables that a program running as the user can set. This affects every elevated
+.NET Framework program on the machine, not this one specifically.
+
+### 2.4.2 What is and is not verified
+
+Verified without administrator rights: 130 engine self-tests (including the junction-swap,
+redirected-root, stale-scan, damaged-settings and hard-link cases), read-only scans of every module
+against the real system, the Windows Update driver search, the winget listing, every page of the
+interface, and a per-user install, run and uninstall of the installer.
+
+Verified with administrator rights, by the administrator walkthrough (`tools\admin-walkthrough.ps1`,
+run on 2026-12-06, 27 checks): the handle-based delete engine on a folder under `C:\Windows\Temp`,
+refusal of a delete redirected through a junction, refusal of `Windows\INF` as a cleaning root,
+scanning the four system-wide cleaning categories, the all-users startup toggle, the refusals
+(per-user uninstaller, winget), restore-point creation, DISM `/CheckHealth`, the component-store
+health check, drive temperature and wear counters, exporting one driver with pnputil, and a full
+install into Program Files followed by uninstall.
+
+The walkthrough found one real bug (drive counters were queried the wrong way; fixed and
+re-verified) and one finding about the build machine (DISM reports the component store as
+"repairable").
+
+Still not exercised: cleaning real system-wide files, installing a driver update, a full driver
+backup, SFC, and DISM repair. No real uninstall, leftover removal or app update has been performed
+on real apps; those paths are covered by tests on throw-away data only.
 
 ### 2.5 Modules
 

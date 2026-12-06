@@ -62,13 +62,18 @@ Everything the app changes is recorded under Tools > Activity history
 
 These rules are covered by the self-tests (`tfcli.exe selftest`), which run in a throw-away sandbox.
 
-### Not yet exercised with administrator rights
+### What has been tested
 
-The app was built and tested in a session without administrator rights. Everything that works in
-standard mode was tested on a real machine, as was the installer (per-user mode). The elevated
-features (system-wide cleaning, DISM/SFC, restore points, driver install and backup, all-users
-startup entries, the Program Files install) use documented Windows interfaces but have not been
-run yet. Treat the first use of each as a test.
+- 130 engine self-tests in a sandbox, including the attack cases two security reviews raised.
+- An administrator walkthrough (27 checks) covering elevated deletion on a Windows folder, the
+  all-users startup toggle, restore points, DISM, drive health counters, driver export and a
+  Program Files install and uninstall.
+- Not yet run: cleaning real system-wide files, installing a driver update, a full driver backup,
+  SFC and DISM repair, and uninstalling a real app. Treat the first use of each as a test.
+
+While running as administrator the app deliberately does less: no per-user uninstallers, no winget,
+no Store apps, no settings changes, and leftovers or large files in your own folders are handled in
+standard mode. Those all involve locations any program could tamper with.
 
 ## Command line
 

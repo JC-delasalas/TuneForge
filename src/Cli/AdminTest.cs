@@ -28,9 +28,13 @@ namespace TuneForge.Cli
         static void Info(string what) { Line("INFO  " + what); }
         static void Check(bool ok, string what, string detail) { if (ok) Pass(what, detail); else Fail(what, detail); }
 
-        public static int Run(string reportPath, string setupExe)
+        static string _only;
+
+        /// <param name="only">When given, only steps whose name contains this text are run (for a quick re-check).</param>
+        public static int Run(string reportPath, string setupExe, string only = null)
         {
-            Line("TuneForge administrator walkthrough  " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
+            _only = string.IsNullOrEmpty(only) ? null : only;
+            Line("TuneForge administrator walkthrough  " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + (_only != null ? "  (only: " + _only + ")" : ""));
             Line("Elevated: " + Elevation.IsElevated + "   User: " + Environment.UserName + "   Version: " + AppInfo.Version);
             Line("");
             if (!Elevation.IsElevated)
@@ -53,6 +57,7 @@ namespace TuneForge.Cli
                 Step("Refusals while elevated", ElevatedRefusals);
                 Step("Restore point", RestorePoint);
                 Step("DISM component store check", DismCheck);
+                Step("Component store health check (as shown in the app)", ComponentStoreCheck);
                 Step("Driver export (one driver, to a throw-away folder)", delegate { DriverExport(scratch); });
                 Step("Windows Update driver search", DriverSearch);
                 Step("All-users install and uninstall (test folder)", delegate { InstallRoundTrip(setupExe); });
@@ -76,6 +81,12 @@ namespace TuneForge.Cli
 
         static void Step(string name, Action body)
         {
+            if (_only != null)
+            {
+                bool wanted = false;
+                foreach (string part in _only.Split(',')) if (part.Trim().Length > 0 && name.IndexOf(part.Trim(), StringComparison.OrdinalIgnoreCase) >= 0) wanted = true;
+                if (!wanted) return;
+            }
             Line("");
             Line("== " + name);
             Stopwatch sw = Stopwatch.StartNew();
@@ -214,6 +225,12 @@ namespace TuneForge.Cli
             ProcessResult r = Maintenance.DismCheckHealth(delegate(string l) { if (!string.IsNullOrWhiteSpace(l)) lines.Add(l.Trim()); }, CancellationToken.None);
             for (int i = Math.Max(0, lines.Count - 3); i < lines.Count; i++) Info(lines[i]);
             Check(r.Started && !r.TimedOut && r.ExitCode == 0, "DISM /CheckHealth ran", "exit code " + r.ExitCode);
+        }
+
+        static void ComponentStoreCheck()
+        {
+            HealthResult cs = HealthChecks.RunAll(null).Find(delegate(HealthResult h) { return h.Id == "component-store"; });
+            Check(cs != null && cs.Status != HealthStatus.Unknown, "The app reports the component store state when elevated", cs == null ? "no result" : cs.Status + ": " + cs.Summary);
         }
 
         static void DriverExport(string scratch)

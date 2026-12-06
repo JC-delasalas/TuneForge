@@ -28,7 +28,7 @@ namespace TuneForge.Cli
                     case "drivers": Drivers(); return 0;
                     case "driver-updates": DriverUpdates(); return 0;
                     case "winget": WingetList(); return 0;
-                    case "admintest": return AdminTest.Run(args.Length > 1 ? args[1] : null, args.Length > 2 ? args[2] : null);
+                    case "admintest": return AdminTest.Run(args.Length > 1 ? args[1] : null, args.Length > 2 ? args[2] : null, args.Length > 3 ? args[3] : null);
                     case "realpath": Console.WriteLine(Native.ResolveFinalPath(args[1])); return 0;
                     case "large": foreach (LargeFile f in LargeFileFinder.Scan(args.Length > 1 ? args[1] : LargeFileFinder.ProfileRoot, 200L * 1024 * 1024, 25, CancellationToken.None, null)) Console.WriteLine(Fmt.Bytes(f.Size) + "  |  " + f.Modified.ToString("yyyy-MM-dd") + "  |  " + f.Path); return 0;
                     case "makeicon": IconGen.Write(args[1]); Console.WriteLine("icon written: " + args[1]); return 0;

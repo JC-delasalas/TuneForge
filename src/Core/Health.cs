@@ -146,7 +146,7 @@ namespace TuneForge.Core
         {
             List<HealthResult> results = new List<HealthResult>();
             Check[] checks = { DiskSpace, DiskHealth, Memory, Uptime, PendingReboot, WindowsUpdate, Antivirus, Firewall,
-                               Battery, ProblemDevices, CrashHistory, SystemRestore };
+                               Battery, ProblemDevices, CrashHistory, SystemRestore, ComponentStore };
             foreach (Check check in checks)
             {
                 HealthResult r;
@@ -192,10 +192,10 @@ namespace TuneForge.Core
         static HealthResult DiskHealth()
         {
             List<Dictionary<string, object>> disks = Wmi.Query(@"root\Microsoft\Windows\Storage",
-                "SELECT DeviceId, FriendlyName, MediaType, BusType, HealthStatus, Size FROM MSFT_PhysicalDisk");
-            // Reliability counters (temperature, wear) are only readable when elevated.
-            List<Dictionary<string, object>> rel = Wmi.TryQuery(@"root\Microsoft\Windows\Storage",
-                "SELECT DeviceId, Temperature, Wear, PowerOnHours, ReadErrorsUncorrected FROM MSFT_StorageReliabilityCounter");
+                "SELECT ObjectId, DeviceId, FriendlyName, MediaType, BusType, HealthStatus, Size FROM MSFT_PhysicalDisk");
+            // Reliability counters (temperature, wear) are only readable when elevated. They are not listed on
+            // their own: Windows hands them out per disk, through the disk's association (as Get-StorageReliabilityCounter does).
+            int relFound = 0;
             HealthStatus st = HealthStatus.Ok;
             int penalty = 0;
             List<string> parts = new List<string>();
@@ -207,9 +207,9 @@ namespace TuneForge.Core
                 string kind = bus == 17 ? "NVMe SSD" : (media == 4 ? "SSD" : (media == 3 ? "HDD" : "Disk"));
                 string health = hs == 0 ? "Healthy" : (hs == 1 ? "Warning" : "Unhealthy");
                 string line = Wmi.Str(d, "FriendlyName") + " (" + kind + ", " + Fmt.Bytes(Wmi.Long(d, "Size")) + "): " + health;
-                foreach (Dictionary<string, object> c in rel)
+                foreach (Dictionary<string, object> c in ReliabilityCounters(d))
                 {
-                    if (Wmi.Str(c, "DeviceId") != Wmi.Str(d, "DeviceId")) continue;
+                    relFound++;
                     long t = Wmi.Long(c, "Temperature"), wear = Wmi.Long(c, "Wear"), hours = Wmi.Long(c, "PowerOnHours");
                     if (t > 0) line += ", " + t + " °C";
                     if (media == 4 || bus == 17) line += ", " + wear + "% wear";
@@ -221,10 +221,87 @@ namespace TuneForge.Core
                 if (hs >= 2) { st = HealthStatus.Critical; penalty = 35; }
             }
             if (disks.Count == 0) return R("disk-health", "Drive health", HealthStatus.Unknown, "No drives reported", "", 0);
-            if (rel.Count == 0 && !Elevation.IsElevated) parts.Add("Temperature and wear details are available when running as administrator.");
+            if (relFound == 0 && !Elevation.IsElevated) parts.Add("Temperature and wear details are available when running as administrator.");
             string summary = st == HealthStatus.Ok ? "All drives report healthy" :
                 (st == HealthStatus.Critical ? "A drive reports it is failing. Back up your data now." : "A drive reports a warning");
             return R("disk-health", "Drive health (SMART)", st, summary, string.Join("\n", parts.ToArray()), penalty);
+        }
+
+        const string StorageScope = @"root\Microsoft\Windows\Storage";
+
+        /// <summary>Temperature, wear and power-on hours for one physical disk. Empty unless elevated.</summary>
+        static List<Dictionary<string, object>> ReliabilityCounters(Dictionary<string, object> disk)
+        {
+            List<Dictionary<string, object>> none = new List<Dictionary<string, object>>();
+            if (!Elevation.IsElevated) return none;
+            // 1. Through the disk's association, the way Get-StorageReliabilityCounter does it.
+            string oid = Wmi.Str(disk, "ObjectId");
+            if (oid.Length > 0)
+            {
+                List<Dictionary<string, object>> r = Wmi.TryQuery(StorageScope, AssociatorsQuery(oid));
+                if (r.Count > 0) return r;
+            }
+            // 2. Fallback: every counter on the machine, matched by device number.
+            foreach (Dictionary<string, object> c in Wmi.TryQuery(StorageScope, "SELECT * FROM MSFT_StorageReliabilityCounter"))
+                if (Wmi.Str(c, "DeviceId") == Wmi.Str(disk, "DeviceId")) none.Add(c);
+            return none;
+        }
+
+        static string AssociatorsQuery(string objectId)
+        {
+            string escaped = objectId.Replace("\\", "\\\\").Replace("\"", "\\\"");
+            return "ASSOCIATORS OF {MSFT_PhysicalDisk.ObjectId=\"" + escaped + "\"} WHERE ResultClass = MSFT_StorageReliabilityCounter";
+        }
+
+        /// <summary>Explains, step by step, what each way of reading the drive counters returned. For the admin walkthrough.</summary>
+        public static List<string> DiskCounterDiagnostics()
+        {
+            List<string> log = new List<string>();
+            try
+            {
+                foreach (Dictionary<string, object> d in Wmi.Query(StorageScope, "SELECT ObjectId, DeviceId, FriendlyName FROM MSFT_PhysicalDisk"))
+                {
+                    string name = Wmi.Str(d, "FriendlyName");
+                    try
+                    {
+                        List<Dictionary<string, object>> r = Wmi.Query(StorageScope, AssociatorsQuery(Wmi.Str(d, "ObjectId")));
+                        log.Add(name + ": association query returned " + r.Count + " row(s)" + (r.Count > 0 ? ", temperature " + Wmi.Long(r[0], "Temperature") + ", wear " + Wmi.Long(r[0], "Wear") + ", hours " + Wmi.Long(r[0], "PowerOnHours") : ""));
+                    }
+                    catch (Exception ex) { log.Add(name + ": association query failed: " + ex.Message); }
+                }
+                try
+                {
+                    List<Dictionary<string, object>> all = Wmi.Query(StorageScope, "SELECT * FROM MSFT_StorageReliabilityCounter");
+                    log.Add("direct query returned " + all.Count + " row(s)");
+                    foreach (Dictionary<string, object> c in all) log.Add("  DeviceId '" + Wmi.Str(c, "DeviceId") + "', temperature " + Wmi.Long(c, "Temperature") + ", wear " + Wmi.Long(c, "Wear") + ", hours " + Wmi.Long(c, "PowerOnHours"));
+                }
+                catch (Exception ex) { log.Add("direct query failed: " + ex.Message); }
+            }
+            catch (Exception ex) { log.Add("disk list failed: " + ex.Message); }
+            return log;
+        }
+
+        /// <summary>
+        /// Asks DISM whether Windows has flagged damage in its own component store. Quick (a couple of
+        /// seconds) but needs administrator rights, so it only appears when elevated.
+        /// </summary>
+        static HealthResult ComponentStore()
+        {
+            if (!Elevation.IsElevated) return null;
+            List<string> lines = new List<string>();
+            ProcessResult r = Maintenance.DismCheckHealth(delegate(string l) { if (!string.IsNullOrWhiteSpace(l)) lines.Add(l.Trim()); }, System.Threading.CancellationToken.None);
+            if (!r.Started || r.TimedOut) return R("component-store", "Windows system files", HealthStatus.Unknown, "DISM could not be run", r.Output ?? "", 0);
+            string all = string.Join(" ", lines.ToArray()).ToLowerInvariant();
+            string last = lines.Count > 1 ? lines[lines.Count - 2] : (lines.Count == 1 ? lines[0] : "");
+            if (all.Contains("no component store corruption detected"))
+                return R("component-store", "Windows system files", HealthStatus.Ok, "No damage flagged in the Windows component store", "Checked with DISM /CheckHealth.", 0);
+            if (all.Contains("not repairable") || all.Contains("non-repairable") || all.Contains("cannot be repaired"))
+                return R("component-store", "Windows system files", HealthStatus.Critical, "Windows reports damage in its own files that it cannot repair",
+                    "DISM said: " + last + "\nA repair install of Windows (keeping your files) is the usual fix.", 20);
+            if (all.Contains("repairable"))
+                return R("component-store", "Windows system files", HealthStatus.Warning, "Windows has flagged damage in its own files that it can repair",
+                    "DISM said: " + last + "\nUse \"Repair Windows files\" below. It runs DISM /RestoreHealth and then SFC /scannow, and can take 30 minutes or more.", 8);
+            return R("component-store", "Windows system files", HealthStatus.Info, last.Length > 0 ? last : "DISM finished with exit code " + r.ExitCode, "Checked with DISM /CheckHealth.", 0);
         }
 
         static HealthResult Memory()
