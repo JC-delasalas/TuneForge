@@ -7,6 +7,7 @@ using System.IO.Compression;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Security.Principal;
+using System.Threading;
 using Microsoft.Win32;
 
 namespace TuneForge.Setup
@@ -115,22 +116,47 @@ namespace TuneForge.Setup
         /// for one target only: this very file, which is already running. Windows' own administrator
         /// prompt is not affected and still decides whether the elevated copy starts.
         /// </summary>
+        [DllImport("kernel32.dll", SetLastError = true)]
+        static extern uint WaitForSingleObject(IntPtr handle, uint milliseconds);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        static extern bool GetExitCodeProcess(IntPtr process, out uint exitCode);
+
+        /// <summary>
+        /// The result of the elevated copy when <see cref="RelaunchElevated"/> waited for it (silent runs),
+        /// so whoever started setup without a window learns whether the install really worked.
+        /// </summary>
+        public static int ElevatedExitCode;
+
         public static bool RelaunchElevated(Options o)
         {
+            const uint SEE_MASK_NOCLOSEPROCESS = 0x00000040; // keep a handle to the elevated copy, to wait for it
             const uint SEE_MASK_NOASYNC = 0x00000100;      // finish the launch before returning; this process exits right after
             const uint SEE_MASK_NOZONECHECKS = 0x00800000; // skip the "file from another zone" check
+            ElevatedExitCode = 0;
             LastElevationError = null; ElevationDeclined = false;
             try
             {
                 SHELLEXECUTEINFO i = new SHELLEXECUTEINFO();
                 i.cbSize = Marshal.SizeOf(typeof(SHELLEXECUTEINFO));
-                i.fMask = SEE_MASK_NOASYNC | SEE_MASK_NOZONECHECKS;
+                i.fMask = SEE_MASK_NOASYNC | SEE_MASK_NOZONECHECKS | (o.Silent ? SEE_MASK_NOCLOSEPROCESS : 0);
                 i.lpVerb = "runas";
                 i.lpFile = SelfPath;
                 i.lpParameters = o.ToArguments();
                 i.lpDirectory = Path.GetDirectoryName(SelfPath);
                 i.nShow = 1;
-                if (ShellExecuteExW(ref i)) return true;
+                if (ShellExecuteExW(ref i))
+                {
+                    if (o.Silent && i.hProcess != IntPtr.Zero)
+                    {
+                        // No window will say how it went, so wait and pass the elevated copy's result on.
+                        uint code = 1;
+                        if (WaitForSingleObject(i.hProcess, 10 * 60 * 1000) == 0 && GetExitCodeProcess(i.hProcess, out code)) ElevatedExitCode = unchecked((int)code);
+                        else ElevatedExitCode = 1;
+                        CloseHandle(i.hProcess);
+                    }
+                    return true;
+                }
                 int err = Marshal.GetLastWin32Error();
                 ElevationDeclined = err == 1223;
                 LastElevationError = ElevationDeclined
@@ -146,12 +172,98 @@ namespace TuneForge.Setup
             return RegistryKey.OpenBaseKey(currentUser ? RegistryHive.CurrentUser : RegistryHive.LocalMachine, RegistryView.Registry64);
         }
 
-        public static bool IsAppRunning()
+        [DllImport("kernel32.dll", SetLastError = true)]
+        static extern IntPtr OpenProcess(uint access, bool inherit, int pid);
+
+        [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+        static extern bool QueryFullProcessImageNameW(IntPtr process, uint flags, System.Text.StringBuilder name, ref int size);
+
+        [DllImport("kernel32.dll")]
+        static extern bool CloseHandle(IntPtr handle);
+
+        /// <summary>Where a running program's file is, or null. Works for a copy running as administrator too.</summary>
+        static string PathOf(int pid)
         {
-            Process[] ps = Process.GetProcessesByName("TuneForge");
-            bool any = ps.Length > 0;
-            foreach (Process p in ps) p.Dispose();
-            return any;
+            IntPtr h = OpenProcess(0x1000, false, pid); // PROCESS_QUERY_LIMITED_INFORMATION
+            if (h == IntPtr.Zero) return null;
+            try
+            {
+                System.Text.StringBuilder sb = new System.Text.StringBuilder(1024);
+                int size = sb.Capacity;
+                return QueryFullProcessImageNameW(h, 0, sb, ref size) ? sb.ToString(0, size) : null;
+            }
+            finally { CloseHandle(h); }
+        }
+
+        /// <summary>
+        /// Running TuneForge programs that keep files in this folder in use. A copy running from somewhere
+        /// else (a development build, a second install) does not get in the way and is left alone. A copy
+        /// whose location cannot be read at all is counted, to be safe.
+        /// </summary>
+        static List<Process> RunningFrom(string dir)
+        {
+            List<Process> list = new List<Process>();
+            foreach (string name in new[] { "TuneForge", "tfcli" })
+                foreach (Process p in Process.GetProcessesByName(name))
+                {
+                    string path = null;
+                    try { path = PathOf(p.Id); } catch { }
+                    if (path != null && !path.StartsWith(dir + "\\", StringComparison.OrdinalIgnoreCase)) { p.Dispose(); continue; }
+                    list.Add(p);
+                }
+            return list;
+        }
+
+        /// <summary>
+        /// Asks a TuneForge that is open in the install folder to close, the way clicking its X does, and
+        /// waits for it. It is never ended by force: if it stays open it may be in the middle of a clean-up
+        /// or a repair, so setup stops and says so instead.
+        /// </summary>
+        public static void CloseRunningCopies(string dir, Action<string> status)
+        {
+            List<Process> running = RunningFrom(dir);
+            if (running.Count == 0) return;
+            status("Closing TuneForge…");
+            foreach (Process p in running) { try { p.CloseMainWindow(); } catch { } }
+            bool left = true;
+            Stopwatch sw = Stopwatch.StartNew();
+            while (left && sw.ElapsedMilliseconds < 10000)
+            {
+                Thread.Sleep(250);
+                left = false;
+                foreach (Process p in running) { try { p.Refresh(); if (!p.HasExited) left = true; } catch { left = true; } }
+            }
+            foreach (Process p in running) p.Dispose();
+            if (left) throw new InvalidOperationException("TuneForge is open and did not close when asked. It may be in the middle of something. Close it, then run setup again.");
+        }
+
+        /// <summary>
+        /// Opens a file of the install for replacing. A program that has only just closed can keep its
+        /// files in use for a moment longer, so this waits up to eight seconds before giving up. Without
+        /// the wait an update could replace one file and fail on the next, leaving a mixed install.
+        /// </summary>
+        static FileStream OpenForWrite(string target)
+        {
+            for (int attempt = 0; ; attempt++)
+            {
+                try { return new FileStream(target, FileMode.Create, FileAccess.Write); }
+                catch (IOException) { if (attempt >= 32) throw; }
+                catch (UnauthorizedAccessException) { if (attempt >= 32) throw; }
+                Thread.Sleep(250);
+            }
+        }
+
+        /// <summary>True when every file of the install can be replaced right now.</summary>
+        static bool AllWritable(string dir)
+        {
+            foreach (string name in PayloadFiles)
+            {
+                string f = Path.Combine(dir, name);
+                if (!File.Exists(f) || string.Equals(f, SelfPath, StringComparison.OrdinalIgnoreCase)) continue;
+                try { using (FileStream fs = new FileStream(f, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { } }
+                catch { return false; }
+            }
+            return true;
         }
 
         // ------------------------------------------------------------------ install
@@ -160,7 +272,10 @@ namespace TuneForge.Setup
             string dir = string.IsNullOrEmpty(o.Dir) ? DefaultDir(o.CurrentUser) : o.Dir;
             if (!Path.IsPathRooted(dir) || dir.Length < 4) throw new InvalidOperationException("The install folder must be a full path.");
             dir = Path.GetFullPath(dir).TrimEnd('\\');
-            if (IsAppRunning()) throw new InvalidOperationException("TuneForge is running. Close it and try again.");
+            CloseRunningCopies(dir, status);
+            // Do not start replacing files until all of them can be replaced: an update is all or nothing.
+            for (int wait = 0; wait < 40 && !AllWritable(dir); wait++) Thread.Sleep(250);
+            if (!AllWritable(dir)) throw new InvalidOperationException("Files in " + dir + " are still in use by another program. Nothing was changed. Close TuneForge and anything showing that folder, then run setup again.");
 
             status("Copying files…");
             Directory.CreateDirectory(dir);
@@ -177,7 +292,7 @@ namespace TuneForge.Setup
                         if (!target.StartsWith(dir + "\\", StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("Unsafe path in payload.");
                         Directory.CreateDirectory(Path.GetDirectoryName(target));
                         using (Stream src = e.Open())
-                        using (FileStream dst = new FileStream(target, FileMode.Create, FileAccess.Write))
+                        using (FileStream dst = OpenForWrite(target))
                             src.CopyTo(dst);
                         total += e.Length;
                     }
@@ -266,7 +381,7 @@ namespace TuneForge.Setup
             string dir = string.IsNullOrEmpty(o.Dir) ? InstalledDir(o.CurrentUser) : o.Dir;
             if (string.IsNullOrEmpty(dir)) throw new InvalidOperationException("TuneForge does not appear to be installed.");
             dir = Path.GetFullPath(dir).TrimEnd('\\');
-            if (IsAppRunning()) throw new InvalidOperationException("TuneForge is running. Close it and try again.");
+            CloseRunningCopies(dir, status);
             // Only ever clean a folder that really is a TuneForge install.
             bool looksRight = File.Exists(Path.Combine(dir, "TuneForge.exe")) && File.Exists(Path.Combine(dir, "TuneForge.Core.dll"));
             if (!looksRight) throw new InvalidOperationException("That folder does not contain TuneForge: " + dir);

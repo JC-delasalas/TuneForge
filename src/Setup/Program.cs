@@ -27,7 +27,7 @@ namespace TuneForge.Setup
                 // Machine-wide install or uninstall needs elevation; ask Windows for it once, up front.
                 if (!o.CurrentUser && !Installer.IsElevated)
                 {
-                    if (Installer.RelaunchElevated(o)) return 0;
+                    if (Installer.RelaunchElevated(o)) return Installer.ElevatedExitCode; // 0 unless a silent run waited and the elevated copy failed
                     try { System.IO.File.WriteAllText(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "TuneForgeSetup-error.txt"), "Could not get administrator permission. " + Installer.LastElevationError); } catch { }
                     if (!o.Silent) MessageBox.Show("Setup needs administrator permission to " + (o.Uninstall ? "remove TuneForge" : "install for all users") + ", and did not get it.\n\n" +
                         Installer.LastElevationError + (o.Uninstall ? "" : "\n\nTo install for your account only, run setup with /currentuser."),

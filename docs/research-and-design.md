@@ -318,3 +318,21 @@ picker of "Add a game".
 
 Per-machine install to Program Files by default (an elevated-capable app should not live in a
 user-writable folder), Start Menu shortcut, Add/Remove Programs entry, clean uninstall.
+
+Updating over a copy that is open (added 2026-12-06 after the first real update went wrong):
+
+- Setup asks a TuneForge running from the install folder to close, the way its X button does, and
+  waits up to ten seconds. It is never ended by force; if it stays open setup stops. A copy running
+  from another folder (a development build, a second install) is left alone.
+- Nothing is replaced until every file of the install can be replaced, and each file is retried for
+  a few seconds. The first real update replaced `tfcli.exe` and then failed on the next file, which
+  the program that had just closed still held: a mixed install. An update is now all or nothing.
+- A silent run started without administrator rights waits for its elevated copy and returns that
+  copy's exit code. Before, it returned 0 as soon as the elevated copy had started, so a failed
+  silent install looked like a success.
+
+Verified on a throw-away per-user install: update with the app open (app closed, files replaced),
+update while a file is held for three seconds (waits, then succeeds), update while a file is held
+for 25 seconds (exit code 1, nothing changed, clear message), and a copy running elsewhere left
+alone. Not yet verified: the same on the real Program Files install, which at the time of writing
+is still the mixed one (old app, new `tfcli.exe`) because the second Windows prompt was not answered.

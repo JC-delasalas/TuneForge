@@ -21,6 +21,10 @@ from Settings > Apps > Installed apps.
 Options: `/currentuser` (install for your account only, no admin prompt), `/desktop` (desktop
 shortcut), `/silent`, `/dir=PATH`, `/uninstall`.
 
+To update, run the new `TuneForgeSetup.exe` over the old install. If TuneForge is open, setup asks
+it to close first; it never ends it by force, and it changes nothing unless every file can be
+replaced.
+
 Windows may show a SmartScreen notice the first time, because a personal build is not code-signed.
 
 ## Using it
