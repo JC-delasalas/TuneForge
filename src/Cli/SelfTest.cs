@@ -29,6 +29,7 @@ namespace TuneForge.Cli
             Directory.CreateDirectory(sandbox);
             AppPaths.HistoryFileOverride = Path.Combine(sandbox, "history.log");
             Settings.FileOverride = Path.Combine(sandbox, "settings.json");
+            Boost.StateFileOverride = Path.Combine(sandbox, "boost.json");
             try
             {
                 Section("Safety guard", SafetyGuard, sandbox);
@@ -41,6 +42,7 @@ namespace TuneForge.Cli
                 Section("Startup toggle (throw-away entry)", StartupToggle, sandbox);
                 Section("History log", HistoryLog, sandbox);
                 Section("Starting our own program again", SelfLaunch, sandbox);
+                Section("Boost (stand-in app, no real settings changed)", BoostTest, sandbox);
                 Section("Live read-only probes", LiveProbes, sandbox);
             }
             finally
@@ -523,6 +525,135 @@ namespace TuneForge.Cli
             Check(!Elevation.IsOwnProgram(Path.Combine(Path.GetDirectoryName(self), "TuneForge.exe")), "nor is a different program in the same folder");
             bool started = Elevation.ShellStart("open", self, "realpath C:\\", false);
             Check(started, "Windows starts a second copy of this program when asked through the shell" + (started ? "" : " (error " + Elevation.LastError + ")"));
+        }
+
+        // ------------------------------------------------------------------
+        // The boost is tested on a stand-in: a copy of this program under another name, started by the test.
+        // The real power mode, real services and real apps are only read, never changed.
+        static void BoostTest(string sandbox)
+        {
+            string win = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+            Check(BoostApps.WhyProtected(Path.Combine(win, "explorer.exe"), "explorer") != null, "Explorer can never be closed");
+            Check(BoostApps.WhyProtected(Path.Combine(win, "System32", "notepad.exe"), "notepad") != null, "nothing in the Windows folder can be closed");
+            Check(BoostApps.WhyProtected(@"C:\Program Files\TuneForge\TuneForge.exe", "TuneForge") != null, "TuneForge never closes itself");
+            Check(BoostApps.WhyProtected(@"C:\ProgramData\Microsoft\Windows Defender\Platform\1.0\MsMpEng.exe", "MsMpEng") != null, "security software can never be closed");
+            Check(BoostApps.WhyProtected("", "ghost") != null && BoostApps.WhyProtected(null, null) != null, "a process whose file cannot be read is never offered");
+            Check(BoostApps.WhyProtected(@"C:\Program Files\Some Vendor\chat.exe", "chat") == null, "an ordinary app may be chosen");
+            Check(BoostApps.Close(Path.Combine(win, "explorer.exe"), 0).Outcome == CloseOutcome.Failed, "asking to close a protected program is refused");
+
+            Check(BoostServices.IsAllowed("WSearch") && !BoostServices.IsAllowed("wuauserv") && !BoostServices.IsAllowed("WinDefend") && !BoostServices.IsAllowed(""), "only the fixed list of services can be paused");
+            string err;
+            Check(!BoostServices.Stop("WinDefend", out err) && !BoostServices.Start("TermService", out err), "a service outside the list is refused");
+            Check(BoostServices.List().Count >= 5, "the service list reads");
+
+            Check(PowerMode.IsKnown(PowerMode.BestPerformance) && PowerMode.IsKnown(Guid.Empty) && !PowerMode.IsKnown(new Guid("11111111-2222-3333-4444-555555555555")), "only the three Windows power modes are accepted");
+            Check(!PowerMode.Set(new Guid("11111111-2222-3333-4444-555555555555")), "an unknown power mode is refused");
+            Guid mode;
+            bool hasMode = PowerMode.TryGet(out mode);
+            Check(true, "power mode reads (" + (hasMode ? PowerMode.Name(mode) : "not available on this Windows") + ")");
+            Guid effective;
+            if (hasMode) Check(PowerMode.TryGetEffective(out effective) && PowerMode.WaitUntilInEffect(effective, 0, out effective), "the mode Windows is really running in reads (" + PowerMode.Name(effective) + ")");
+            if (hasMode && PowerMode.TryGetEffective(out effective) && effective != PowerMode.BestPerformance)
+            {
+                Guid seen;
+                Check(!PowerMode.WaitUntilInEffect(PowerMode.BestPerformance, 300, out seen) && seen == effective, "a mode that is not in effect is reported as not in effect");
+            }
+
+            // Graphics-card choice: pure parsing, then a round trip in a throw-away registry key.
+            Check(GameSettings.ParseGpuValue("GpuPreference=2;") == 2 && GameSettings.ParseGpuValue("VRROptimizeEnable=0;GpuPreference=1;") == 1 && GameSettings.ParseGpuValue("") == 0 && GameSettings.ParseGpuValue("GpuPreference=9;") == 0, "graphics-card choice is read from a stored value");
+            Check(GameSettings.ComposeGpuValue("GpuPreference=1;VRROptimizeEnable=0;", 2) == "GpuPreference=2;VRROptimizeEnable=0;", "changing the choice keeps the other settings in the value");
+            Check(GameSettings.ComposeGpuValue("GpuPreference=2;", 0) == null && GameSettings.ComposeGpuValue("GpuPreference=2;SwapEffectUpgradeEnable=1;", 0) == "SwapEffectUpgradeEnable=1;", "removing the choice removes only the choice");
+            string testKey = @"Software\TuneForge-SelfTest-" + Guid.NewGuid().ToString("N").Substring(0, 8);
+            GameSettings.GpuKeyOverride = testKey;
+            try
+            {
+                string exe = Path.Combine(sandbox, "game.exe");
+                File.WriteAllText(exe, "x");
+                Check(!GameSettings.SetGpuPreference(Path.Combine(sandbox, "missing.exe"), 2, out err), "a program file that does not exist is refused");
+                Check(!GameSettings.SetGpuPreference(Path.Combine(sandbox, "history.log"), 2, out err), "a file that is not a program is refused");
+                Check(GameSettings.SetGpuPreference(exe, 2, out err), "a game can be set to the high-performance graphics card");
+                List<GpuPreference> prefs = GameSettings.GpuPreferences();
+                Check(prefs.Count == 1 && prefs[0].Preference == 2 && prefs[0].IsFile, "and the choice reads back");
+                Check(GameSettings.SetGpuPreference(exe, 0, out err) && GameSettings.GpuPreferences().Count == 0, "and can be removed again");
+            }
+            finally
+            {
+                GameSettings.GpuKeyOverride = null;
+                try { Registry.CurrentUser.DeleteSubKeyTree(testKey, false); } catch { }
+            }
+
+            // A stand-in app: this program copied under another name and left waiting.
+            string self = System.Reflection.Assembly.GetExecutingAssembly().Location;
+            string dir = Path.Combine(sandbox, "standin");
+            Directory.CreateDirectory(dir);
+            string standIn = Path.Combine(dir, "tf-standin-app.exe");
+            File.Copy(self, standIn);
+            File.Copy(Path.Combine(Path.GetDirectoryName(self), "TuneForge.Core.dll"), Path.Combine(dir, "TuneForge.Core.dll"));
+            ProcessStartInfo psi = new ProcessStartInfo(standIn, "wait 120");
+            psi.UseShellExecute = false; psi.CreateNoWindow = true;
+            Process child = Process.Start(psi);
+            try
+            {
+                Thread.Sleep(700);
+                // Windows may report the path with different casing or through the real temp location; use what it reports.
+                string seen = BoostApps.PathOf(child.Id) ?? standIn;
+                int ownId; using (Process me = Process.GetCurrentProcess()) ownId = me.Id;
+                List<RunningApp> apps = BoostApps.List();
+                bool listed = false, protectedListed = false;
+                foreach (RunningApp a in apps)
+                {
+                    if (string.Equals(a.Path, seen, StringComparison.OrdinalIgnoreCase)) listed = true;
+                    if (BoostApps.WhyProtected(a.Path, a.ProcessName) != null || string.Equals(a.Path, BoostApps.PathOf(ownId), StringComparison.OrdinalIgnoreCase)) protectedListed = true;
+                }
+                Check(listed, "a running app shows up in the list of apps that can be closed");
+                Check(!protectedListed, "the list never contains Windows, security software or this program (" + apps.Count + " apps listed)");
+
+                Check(Boost.Current() == null, "no boost is on to begin with");
+                BoostOptions o = new BoostOptions();
+                o.SetPowerMode = false;                       // the real power mode is not touched by the tests
+                o.CloseApps.Add(seen);
+                o.CloseApps.Add(Path.Combine(win, "explorer.exe")); // must be refused, not closed
+                BoostReport started = Boost.Start(o, null);
+                Check(started.Ok && started.State.ClosedApps.Count == 1, "a boost starts and closes the chosen app");
+                Check(child.WaitForExit(4000), "the chosen app really stopped");
+                Check(ProcessRunner.IsProcessRunning("explorer"), "the protected program in the same request was left running");
+                BoostState now = Boost.Current();
+                Check(now != null && now.ClosedApps.Count == 1 && !now.PowerChanged && now.ServicesStopped.Count == 0, "the boost is recorded on disk with exactly what it changed");
+                Check(!Boost.Start(o, null).Ok, "a second boost cannot be started while one is on");
+                BoostReport ended = Boost.End(null);
+                Check(ended.Ok && Boost.Current() == null, "ending the boost clears the record");
+                Check(!Boost.End(null).Ok, "ending when no boost is on does nothing");
+
+                o = new BoostOptions();
+                o.SetPowerMode = false;
+                Check(!Boost.Start(o, null).Ok && Boost.Current() == null, "a boost with nothing to change is not left switched on");
+                o.PauseServices.Add("WSearch");
+                if (!Elevation.IsElevated) Check(Boost.Start(o, null).NeedsAdmin && Boost.Current() == null, "pausing services without administrator rights is refused, with nothing changed");
+
+                // A record edited by another program must not be able to make the app do anything else.
+                File.WriteAllText(Boost.StateFileOverride, "{\"startedUtc\":\"" + DateTime.UtcNow.Ticks + "\",\"powerChanged\":true,\"previousPowerMode\":\"11111111-2222-3333-4444-555555555555\",\"servicesStopped\":[\"WinDefend\",\"wuauserv\"],\"closedApps\":[{\"path\":\"relative.exe\"},{\"path\":\"C:\\\\x\\\\script.cmd\"}]}");
+                BoostState tampered = Boost.Current();
+                Check(tampered != null && !tampered.PowerChanged && tampered.ServicesStopped.Count == 0 && tampered.ClosedApps.Count == 0, "an edited record cannot name another power mode, another service or a non-program file");
+                Check(Boost.End(null).Ok && Boost.Current() == null, "and it can still be ended");
+                File.WriteAllText(Boost.StateFileOverride, "not json");
+                Check(Boost.Current() == null, "an unreadable record counts as no boost");
+                File.Delete(Boost.StateFileOverride);
+            }
+            finally
+            {
+                try { if (!child.HasExited) child.Kill(); } catch { }
+                child.Dispose();
+            }
+
+            // Preferences survive a reload and cannot smuggle in odd values.
+            List<string> picks = new List<string>();
+            picks.Add(@"C:\Program Files\Some Vendor\chat.exe");
+            Settings.BoostApps = picks;
+            Settings.BoostPower = false;
+            Settings.Reload();
+            Check(Settings.BoostApps.Count == 1 && !Settings.BoostPower && Settings.BoostServices == null && !Settings.BoostReopen, "boost choices are remembered");
+            Settings.BoostApps = new List<string>();
+            Settings.BoostPower = true;
         }
 
         // ------------------------------------------------------------------

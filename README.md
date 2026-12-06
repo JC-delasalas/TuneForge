@@ -1,8 +1,8 @@
 ﻿# TuneForge
 
-A personal Windows 11 maintenance app: disk cleanup, system health checks, startup manager,
-uninstaller with leftover cleanup, software updates and driver updates. Built as a clean
-replacement for IObit Advanced SystemCare, IObit Uninstaller and Driver Booster.
+A personal Windows 11 maintenance app: disk cleanup, system health checks, a game and performance
+boost, startup manager, uninstaller with leftover cleanup, software updates and driver updates.
+Built as a clean replacement for IObit Advanced SystemCare, IObit Uninstaller and Driver Booster.
 
 - **No third-party code.** Every line was written for this app. It depends only on parts of
   Windows itself (.NET Framework 4.8, Windows Update, winget, DISM, SFC).
@@ -10,7 +10,7 @@ replacement for IObit Advanced SystemCare, IObit Uninstaller and Driver Booster.
   sources are in [docs/research-and-design.md](docs/research-and-design.md).
 - **No telemetry, no account, no background service.** The only network use is Windows Update
   and winget, when you ask for them.
-- **Small.** The installer is about 230 KB; the installed app is under 1 MB.
+- **Small.** The installer is about 300 KB; the installed app is under 1 MB.
 
 ## Install
 
@@ -33,6 +33,7 @@ driver installs, all-users startup entries) offer to restart the app as administ
 | Page | What it does |
 |---|---|
 | Dashboard | Health score from real checks, reclaimable space, startup count, pending updates, live CPU and memory. Read-only. |
+| Boost | For games and heavy apps. Start a boost: Windows' power mode goes to Best performance, the background apps you ticked are closed (politely; one that asks about unsaved work is left open), and optionally a few Windows services are paused. End it and the power mode and services go back. It checks whether Windows really followed the power mode and tells you when it did not. Also Windows' own gaming switches (Game Mode, background recording) and the graphics card each game uses. No memory "cleaner" and no registry tweaks. |
 | Cleaner | Temp files, Windows Update and Delivery Optimization caches, error reports, crash dumps, browser caches (never cookies, history or passwords), app caches, shader caches, developer caches (npm, pnpm, Yarn, pip, NuGet), Recycle Bin. You review sizes first. |
 | Large files | Lists your biggest personal files (downloads, disk images, recordings). Windows, programs and app data are never listed. Removal is per file, confirmed, and goes to the Recycle Bin. |
 | Health check | Disk space, SMART drive health, memory, uptime, pending restart, Windows Update recency, antivirus, firewall, battery wear, problem devices, crash history, System Restore. Plus DISM and SFC integrity checks and repair. |
@@ -64,7 +65,7 @@ These rules are covered by the self-tests (`tfcli.exe selftest`), which run in a
 
 ### What has been tested
 
-- 134 engine self-tests in a sandbox, including the attack cases two security reviews raised.
+- 173 engine self-tests in a sandbox, including the attack cases two security reviews raised.
 - An administrator walkthrough (27 checks) covering elevated deletion on a Windows folder, the
   all-users startup toggle, restore points, DISM, drive health counters, driver export and a
   Program Files install and uninstall.
@@ -74,6 +75,14 @@ These rules are covered by the self-tests (`tfcli.exe selftest`), which run in a
 - The installer and the app's "Restart as administrator" both raise the Windows permission prompt
   (an earlier build was refused by Windows before the prompt; see section 2.4.3 of the design notes).
   Both have been run to completion: the installer installed, and the app reopened as administrator on the same page.
+- The Boost page, operated through Windows' accessibility interface in standard mode: boosts started
+  and ended with the real power mode, stand-in apps closed, left open and reopened, the gaming
+  switches and the graphics-card choice. Not yet run: pausing services (needs administrator), a boost
+  around a real game, and closing your real apps.
+- On the PC this was built on, switching Windows' power mode has no effect: Windows keeps running in
+  its efficiency mode whatever the setting says, most likely because the laptop maker's performance
+  software decides it. The Boost page detects this and says so instead of claiming a speed-up. On
+  such a PC the performance profile has to be chosen in the maker's app (MSI Center here).
 - Not yet run: cleaning real system-wide files, installing a driver update, a full driver backup,
   and uninstalling a real app. Treat the first use of each as a test.
 

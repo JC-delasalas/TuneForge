@@ -33,12 +33,14 @@ namespace TuneForge.Cli
                     case "large": foreach (LargeFile f in LargeFileFinder.Scan(args.Length > 1 ? args[1] : LargeFileFinder.ProfileRoot, 200L * 1024 * 1024, 25, CancellationToken.None, null)) Console.WriteLine(Fmt.Bytes(f.Size) + "  |  " + f.Modified.ToString("yyyy-MM-dd") + "  |  " + f.Path); return 0;
                     case "repair": return Repair.Run(args.Length > 1 ? args[1] : null);
                     case "makeicon": IconGen.Write(args[1]); Console.WriteLine("icon written: " + args[1]); return 0;
+                    case "boost": BoostInfo(); return 0;
+                    case "wait": Thread.Sleep(1000 * (args.Length > 1 ? int.Parse(args[1]) : 30)); return 0; // a harmless stand-in process for the self-tests
                     case "power": foreach (PowerPlan p in Maintenance.PowerPlans()) Console.WriteLine((p.Active ? "* " : "  ") + p.Name + "  " + p.Guid); return 0;
                     default:
                         Console.WriteLine("tfcli " + AppInfo.Version + " - TuneForge diagnostics");
                         Console.WriteLine("  selftest [--with-recycle]   run engine self-tests in a sandbox");
                         Console.WriteLine("  sysinfo | scan | health | startup | apps [--store] | leftovers <name>");
-                        Console.WriteLine("  drivers | driver-updates | winget | power");
+                        Console.WriteLine("  drivers | driver-updates | winget | power | boost");
                         Console.WriteLine("All commands except selftest are read-only.");
                         return 0;
                 }
@@ -48,6 +50,27 @@ namespace TuneForge.Cli
                 Console.Error.WriteLine("ERROR: " + ex);
                 return 1;
             }
+        }
+
+        static void BoostInfo()
+        {
+            BoostState on = Boost.Current();
+            Console.WriteLine("Boost      : " + (on == null ? "off" : "ON since " + on.StartedUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm") + (on.StartedElevated ? " (started as administrator)" : "")));
+            Guid mode;
+            Guid effective;
+            Console.WriteLine("Power mode : " + (PowerMode.TryGet(out mode) ? PowerMode.Name(mode) : "not available") + (PowerMode.OnBattery ? " (on battery)" : " (plugged in)") +
+                              (PowerMode.TryGetEffective(out effective) ? "; Windows reports it is running in " + PowerMode.Name(effective) : ""));
+            Console.WriteLine("Game Mode  : " + (GameSettings.GameMode ? "on" : "off") + "   background recording: " + (GameSettings.BackgroundRecording ? "on" : "off") +
+                              "   Game Bar capture: " + (GameSettings.GameCapture ? "on" : "off") + "   GPU scheduling: " + GameSettings.GpuScheduling);
+            foreach (GpuPreference g in GameSettings.GpuPreferences()) Console.WriteLine("  graphics card for " + g.Name + ": " + GameSettings.PreferenceName(g.Preference));
+            Console.WriteLine("Services a boost can pause:");
+            foreach (BoostService s in BoostServices.List()) Console.WriteLine("  " + (s.Exists ? (s.Running ? "running" : "stopped") : "missing") + "  " + s.Name + "  (" + s.Title + ")");
+            List<RunningApp> apps = BoostApps.List();
+            long total = 0;
+            foreach (RunningApp a in apps) total += a.MemoryBytes;
+            Console.WriteLine("Apps that can be closed: " + apps.Count + ", using " + Fmt.Bytes(total));
+            foreach (RunningApp a in apps)
+                Console.WriteLine("  " + Fmt.Bytes(a.MemoryBytes).PadLeft(9) + "  " + a.CpuPercent.ToString("0.0").PadLeft(5) + "%  " + (a.HasWindow ? "window" : "      ") + "  x" + a.Processes.ToString().PadRight(3) + " " + a.Name + "  [" + a.ProcessName + "]" + (a.Note == null ? "" : "  ! " + a.Note.Split('.')[0]));
         }
 
         static void SysInfo()

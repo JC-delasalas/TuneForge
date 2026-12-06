@@ -1,0 +1,255 @@
+<UserControl x:Class="TuneForge.App.Pages.BoostPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+        <StackPanel Margin="30,24,24,24">
+            <TextBlock Text="Boost" Style="{StaticResource H1}"/>
+            <TextBlock Style="{StaticResource Dim}" FontSize="13" Margin="0,4,0,0"
+                       Text="Gives a game or a heavy app more of this PC: full-speed power mode and fewer programs running behind it. Ending the boost puts back what it changed."/>
+
+            <!-- Start / end -->
+            <Border Style="{StaticResource CardBox}" Margin="0,16,0,0" Padding="22,20">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <Grid Width="56" Height="56" VerticalAlignment="Top">
+                        <Border x:Name="HeroTile" CornerRadius="15" Background="{StaticResource Raised}"/>
+                        <TextBlock x:Name="HeroGlyph" Style="{StaticResource Icon}" Text="&#xEC4A;" FontSize="25" HorizontalAlignment="Center" Foreground="{StaticResource TextDim}"/>
+                    </Grid>
+                    <StackPanel Grid.Column="1" Margin="18,0,18,0" VerticalAlignment="Center">
+                        <TextBlock x:Name="HeroTitle" Style="{StaticResource H2}" FontSize="19" Text="Boost is off"/>
+                        <TextBlock x:Name="HeroText" Style="{StaticResource Dim}" FontSize="13" Margin="0,4,0,0"/>
+                        <ItemsControl x:Name="HeroLines" Margin="0,4,0,0">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding}" Style="{StaticResource Body}" FontSize="12.5" Foreground="{StaticResource TextDim}" Margin="0,3,0,0"/>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                    <Button x:Name="BoostButton" Grid.Column="2" Style="{StaticResource BtnPrimary}" Content="Start boost" FontSize="14" Padding="26,11" VerticalAlignment="Center" Click="OnBoostClick"/>
+                </Grid>
+            </Border>
+            <ProgressBar x:Name="Busy" IsIndeterminate="True" Margin="14,-3,14,0" Height="3" Visibility="Hidden"/>
+
+            <!-- Options -->
+            <Border Style="{StaticResource CardBox}" Margin="0,11,0,0">
+                <StackPanel>
+                    <TextBlock Text="What a boost does" Style="{StaticResource H2}"/>
+
+                    <Grid Margin="0,14,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition/>
+                        </Grid.ColumnDefinitions>
+                        <CheckBox x:Name="PowerSwitch" AutomationProperties.Name="Full-speed power mode" Style="{StaticResource Switch}" VerticalAlignment="Top" Margin="0,2,0,0" Checked="OnOptionChanged" Unchecked="OnOptionChanged"/>
+                        <StackPanel Grid.Column="1" Margin="16,0,0,0">
+                            <TextBlock Text="Full-speed power mode" FontWeight="SemiBold" FontSize="13.5"/>
+                            <TextBlock x:Name="PowerText" Style="{StaticResource Dim}" FontSize="12" Margin="0,2,0,0"/>
+                        </StackPanel>
+                    </Grid>
+
+                    <Grid Margin="0,14,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition/>
+                        </Grid.ColumnDefinitions>
+                        <CheckBox x:Name="ReopenSwitch" AutomationProperties.Name="Reopen closed apps afterwards" Style="{StaticResource Switch}" VerticalAlignment="Top" Margin="0,2,0,0" Checked="OnOptionChanged" Unchecked="OnOptionChanged"/>
+                        <StackPanel Grid.Column="1" Margin="16,0,0,0">
+                            <TextBlock Text="Reopen closed apps afterwards" FontWeight="SemiBold" FontSize="13.5"/>
+                            <TextBlock Style="{StaticResource Dim}" FontSize="12" Margin="0,2,0,0"
+                                       Text="When the boost ends, start the apps that had a window again. Apps that only ran in the background stay closed until you open them or restart."/>
+                        </StackPanel>
+                    </Grid>
+
+                    <Grid Margin="0,14,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition/>
+                        </Grid.ColumnDefinitions>
+                        <CheckBox x:Name="ServicesSwitch" AutomationProperties.Name="Pause background services" Style="{StaticResource Switch}" VerticalAlignment="Top" Margin="0,2,0,0" Checked="OnServicesSwitchChanged" Unchecked="OnServicesSwitchChanged"/>
+                        <StackPanel Grid.Column="1" Margin="16,0,0,0">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="Pause background services" FontWeight="SemiBold" FontSize="13.5"/>
+                                <Border Style="{StaticResource Pill}" Margin="10,0,0,0">
+                                    <TextBlock Text="Admin" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource TextDim}"/>
+                                </Border>
+                            </StackPanel>
+                            <TextBlock Style="{StaticResource Dim}" FontSize="12" Margin="0,2,0,0"
+                                       Text="Stops a few Windows services for the length of the boost and starts them again afterwards. The gain is small; the most useful part is stopping update downloads during online games."/>
+                            <ItemsControl x:Name="ServiceList" Margin="0,8,0,0" Visibility="Collapsed">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Background="{StaticResource CardAlt}" CornerRadius="8" Padding="12,8" Margin="0,4,0,0">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                    <ColumnDefinition/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <CheckBox Style="{StaticResource Check}" AutomationProperties.Name="{Binding Title}" IsChecked="{Binding IsSelected, Mode=TwoWay}" IsEnabled="{Binding CanSelect}"/>
+                                                <StackPanel Grid.Column="1" Margin="12,0,12,0">
+                                                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="13"/>
+                                                    <TextBlock Text="{Binding Description}" Style="{StaticResource Dim}" FontSize="11.5" Margin="0,1,0,0"/>
+                                                </StackPanel>
+                                                <TextBlock Grid.Column="2" Text="{Binding StateText}" Style="{StaticResource Dim}" FontSize="12" VerticalAlignment="Center"/>
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <!-- Background apps -->
+            <Grid Margin="0,22,0,10">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel>
+                    <TextBlock Text="Apps to close" Style="{StaticResource H2}"/>
+                    <TextBlock x:Name="AppsSummary" Style="{StaticResource Dim}" FontSize="12.5" Margin="0,3,0,0" Text="Looking at what is running…"/>
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Bottom">
+                    <Button x:Name="ClearButton" Style="{StaticResource BtnGhost}" Content="Untick all" FontSize="12" Click="OnClearClick"/>
+                    <Button Style="{StaticResource Btn}" Content="Refresh" Margin="6,0,0,0" Click="OnRefreshClick"/>
+                </StackPanel>
+            </Grid>
+            <ProgressBar x:Name="AppsBusy" IsIndeterminate="True" Height="3" Margin="0,0,0,6" Visibility="Hidden"/>
+            <ListBox x:Name="AppList" Style="{StaticResource RowListFlat}">
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition/>
+                                <ColumnDefinition Width="92"/>
+                                <ColumnDefinition Width="104"/>
+                            </Grid.ColumnDefinitions>
+                            <CheckBox Style="{StaticResource Check}" AutomationProperties.Name="{Binding Name}" IsChecked="{Binding IsSelected, Mode=TwoWay}"/>
+                            <StackPanel Grid.Column="1" Margin="14,0,12,0">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="13.5" TextTrimming="CharacterEllipsis" MaxWidth="420"/>
+                                    <Border Style="{StaticResource Pill}" Margin="10,0,0,0" Visibility="{Binding WindowVisibility}">
+                                        <TextBlock Text="Open window" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource TextDim}"/>
+                                    </Border>
+                                </StackPanel>
+                                <TextBlock Text="{Binding SubLine}" Style="{StaticResource Dim}" FontSize="11.5" Foreground="{Binding SubBrush}" Margin="0,2,0,0"
+                                           TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip="{Binding Tip}"/>
+                            </StackPanel>
+                            <TextBlock Grid.Column="2" Text="{Binding CpuText}" Style="{StaticResource Dim}" FontSize="12" VerticalAlignment="Center" HorizontalAlignment="Right"/>
+                            <StackPanel Grid.Column="3" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding MemoryText}" FontWeight="SemiBold" FontSize="14" HorizontalAlignment="Right"/>
+                                <TextBlock Text="{Binding ProcessesText}" Style="{StaticResource Dim}" FontSize="11.5" HorizontalAlignment="Right"/>
+                            </StackPanel>
+                        </Grid>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+
+            <!-- Windows gaming settings -->
+            <Border Style="{StaticResource CardBox}" Margin="0,16,0,0">
+                <StackPanel>
+                    <TextBlock Text="Windows gaming settings" Style="{StaticResource H2}"/>
+                    <TextBlock Style="{StaticResource Dim}" FontSize="12" Margin="0,3,0,0"
+                               Text="Windows' own switches from Settings &#x203A; Gaming. They stay the way you set them here; starting or ending a boost does not touch them."/>
+                    <ItemsControl x:Name="GameRows" Margin="0,2,0,0">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Grid Margin="0,13,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition/>
+                                    </Grid.ColumnDefinitions>
+                                    <CheckBox Style="{StaticResource Switch}" AutomationProperties.Name="{Binding Title}" VerticalAlignment="Top" Margin="0,2,0,0" IsChecked="{Binding On, Mode=TwoWay}"/>
+                                    <StackPanel Grid.Column="1" Margin="16,0,0,0">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="13.5"/>
+                                            <Border Style="{StaticResource Pill}" Margin="10,0,0,0" Visibility="{Binding HintVisibility}">
+                                                <TextBlock Text="{Binding Hint}" FontSize="10.5" FontWeight="SemiBold" Foreground="{Binding HintBrush}"/>
+                                            </Border>
+                                        </StackPanel>
+                                        <TextBlock Text="{Binding Description}" Style="{StaticResource Dim}" FontSize="12" Margin="0,2,0,0"/>
+                                    </StackPanel>
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <Grid Margin="0,14,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <TextBlock x:Name="GpuSchedulingText" FontWeight="SemiBold" FontSize="13.5" Text="Hardware-accelerated GPU scheduling"/>
+                            <TextBlock Style="{StaticResource Dim}" FontSize="12" Margin="0,2,0,0"
+                                       Text="Lets the graphics card manage its own memory. Changing it needs a restart, so it is done in Windows Settings."/>
+                        </StackPanel>
+                        <Button Grid.Column="1" Style="{StaticResource BtnGhost}" Content="Open graphics settings  &#x203A;" FontSize="12" VerticalAlignment="Center" Click="OnGraphicsSettingsClick"/>
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <!-- Graphics card per game -->
+            <Border Style="{StaticResource CardBox}" Margin="0,12,0,0">
+                <StackPanel>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <TextBlock Text="Graphics card per game" Style="{StaticResource H2}"/>
+                            <TextBlock x:Name="GpuIntro" Style="{StaticResource Dim}" FontSize="12" Margin="0,3,14,0"/>
+                        </StackPanel>
+                        <Button Grid.Column="1" Style="{StaticResource Btn}" Content="Add a game…" VerticalAlignment="Top" Click="OnAddGameClick"/>
+                    </Grid>
+                    <TextBlock x:Name="GpuEmpty" Style="{StaticResource Dim}" Margin="0,12,0,0" Text="No program has its own choice yet. Windows decides for all of them."/>
+                    <ItemsControl x:Name="GpuList" Margin="0,8,0,0">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Background="{StaticResource CardAlt}" CornerRadius="8" Padding="12,8" Margin="0,4,0,0">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition/>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="13" TextTrimming="CharacterEllipsis"/>
+                                            <TextBlock Text="{Binding Target}" Style="{StaticResource Dim}" FontSize="11.5" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip="{Binding Target}"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                            <RadioButton GroupName="{Binding Target}" Style="{StaticResource Chip}" Content="Power saving" Tag="1" IsChecked="{Binding IsSaving, Mode=OneWay}" Checked="OnGpuChoiceChanged"/>
+                                            <RadioButton GroupName="{Binding Target}" Style="{StaticResource Chip}" Content="High performance" Tag="2" IsChecked="{Binding IsHigh, Mode=OneWay}" Checked="OnGpuChoiceChanged"/>
+                                        </StackPanel>
+                                        <Button Grid.Column="2" Style="{StaticResource BtnGhost}" Content="Remove" FontSize="12" Tag="0" VerticalAlignment="Center" Click="OnGpuChoiceChanged"/>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+
+            <!-- Honest note -->
+            <Border Style="{StaticResource CardBox}" Margin="0,12,0,0">
+                <StackPanel>
+                    <TextBlock Text="Left out on purpose" Style="{StaticResource H2}"/>
+                    <TextBlock Style="{StaticResource Dim}" FontSize="12" Margin="0,6,0,0" LineHeight="18"
+                               Text="Memory cleaners. Windows already hands unused memory to whatever needs it; forcing memory out makes apps load it back from disk, which causes the stutter it claims to fix. Closing apps you do not need, above, is the real version of this."/>
+                    <TextBlock Style="{StaticResource Dim}" FontSize="12" Margin="0,6,0,0" LineHeight="18"
+                               Text="Registry and network tweaks. The well-known ones are either already the Windows default or trade stability for a difference nobody can measure."/>
+                    <TextBlock Style="{StaticResource Dim}" FontSize="12" Margin="0,6,0,0" LineHeight="18"
+                               Text="Starting by itself when a game opens. That needs a program running in the background all the time, and TuneForge does not have one."/>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

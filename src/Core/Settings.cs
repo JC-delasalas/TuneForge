@@ -23,6 +23,11 @@ namespace TuneForge.Core
         static List<string> _excluded;
         static int _tempAge = MinTempAgeHours;
         static int _largeFileMinMb = 500;
+        // Boost preferences. Harmless if tampered with: the app list only pre-ticks boxes the user still sees and
+        // confirms, protected programs are refused at close time, and service names outside the fixed list are ignored.
+        static List<string> _boostApps = new List<string>();
+        static List<string> _boostServices;   // null: never chosen, so the defaults apply
+        static bool _boostPower = true, _boostReopen, _boostPowerOverridden;
         static bool _loaded;
 
         /// <summary>Set by the self-tests so they never touch the real settings file.</summary>
@@ -52,6 +57,7 @@ namespace TuneForge.Core
             {
                 if (_loaded) return;
                 _excluded = new List<string>();
+                _boostApps = new List<string>(); _boostServices = null; _boostPower = true; _boostReopen = false; _boostPowerOverridden = false;
                 _loadFailed = false;
                 try
                 {
@@ -72,6 +78,24 @@ namespace TuneForge.Core
                                 }
                             if (d.TryGetValue("tempMinAgeHours", out v)) _tempAge = Clamp(ToInt(v, MinTempAgeHours), MinTempAgeHours, MaxTempAgeHours);
                             if (d.TryGetValue("largeFileMinMb", out v)) _largeFileMinMb = Clamp(ToInt(v, 500), 50, 100000);
+                            if (d.TryGetValue("boostApps", out v) && v is IEnumerable && !(v is string))
+                                foreach (object o in (IEnumerable)v)
+                                {
+                                    string p = Convert.ToString(o);
+                                    if (p.Length > 3 && p.Length < 400 && _boostApps.Count < 200 && !Contains(_boostApps, p)) _boostApps.Add(p);
+                                }
+                            if (d.TryGetValue("boostServices", out v) && v is IEnumerable && !(v is string))
+                            {
+                                _boostServices = new List<string>();
+                                foreach (object o in (IEnumerable)v)
+                                {
+                                    string n = Convert.ToString(o);
+                                    if (n.Length > 0 && n.Length < 64 && _boostServices.Count < 32 && !Contains(_boostServices, n)) _boostServices.Add(n);
+                                }
+                            }
+                            if (d.TryGetValue("boostPower", out v) && v is bool) _boostPower = (bool)v;
+                            if (d.TryGetValue("boostReopen", out v) && v is bool) _boostReopen = (bool)v;
+                            if (d.TryGetValue("boostPowerOverridden", out v) && v is bool) _boostPowerOverridden = (bool)v;
                         }
                     }
                 }
@@ -97,6 +121,11 @@ namespace TuneForge.Core
                 d["excludedPaths"] = _excluded.ToArray();
                 d["tempMinAgeHours"] = _tempAge;
                 d["largeFileMinMb"] = _largeFileMinMb;
+                d["boostApps"] = _boostApps.ToArray();
+                if (_boostServices != null) d["boostServices"] = _boostServices.ToArray();
+                d["boostPower"] = _boostPower;
+                d["boostReopen"] = _boostReopen;
+                d["boostPowerOverridden"] = _boostPowerOverridden;
                 if (!CanChange) return;
                 // Write to a temporary file first so a crash can never leave a half-written settings file.
                 string tmp = FilePath + ".tmp";
@@ -119,6 +148,7 @@ namespace TuneForge.Core
             {
                 try { if (File.Exists(FilePath)) File.Copy(FilePath, FilePath + ".unreadable", true); } catch { }
                 _excluded = new List<string>(); _tempAge = MinTempAgeHours; _largeFileMinMb = 500;
+                _boostApps = new List<string>(); _boostServices = null; _boostPower = true; _boostReopen = false;
                 try { if (File.Exists(FilePath)) File.Delete(FilePath); } catch { }
                 _loadFailed = false;
                 Save();
@@ -191,6 +221,44 @@ namespace TuneForge.Core
         {
             get { Load(); return _largeFileMinMb; }
             set { Load(); if (!CanChange || _loadFailed) return; lock (Gate) { _largeFileMinMb = Clamp(value, 50, 100000); Save(); } }
+        }
+
+        // ---------------- Boost preferences ----------------
+
+        /// <summary>Program paths the user ticked for closing last time, so the same boxes are ticked next time.</summary>
+        public static List<string> BoostApps
+        {
+            get { Load(); lock (Gate) return new List<string>(_boostApps); }
+            set { Load(); if (!CanChange || _loadFailed) return; lock (Gate) { _boostApps = new List<string>(value ?? new List<string>()); Save(); } }
+        }
+
+        /// <summary>Service names the user chose to pause, or null when they never chose (the defaults then apply).</summary>
+        public static List<string> BoostServices
+        {
+            get { Load(); lock (Gate) return _boostServices == null ? null : new List<string>(_boostServices); }
+            set { Load(); if (!CanChange || _loadFailed) return; lock (Gate) { _boostServices = value == null ? null : new List<string>(value); Save(); } }
+        }
+
+        public static bool BoostPower
+        {
+            get { Load(); return _boostPower; }
+            set { Load(); if (!CanChange || _loadFailed) return; lock (Gate) { _boostPower = value; Save(); } }
+        }
+
+        public static bool BoostReopen
+        {
+            get { Load(); return _boostReopen; }
+            set { Load(); if (!CanChange || _loadFailed) return; lock (Gate) { _boostReopen = value; Save(); } }
+        }
+
+        /// <summary>
+        /// What the last boost found: true when changing the power mode setting had no effect because
+        /// something else on the PC decides the mode. Only used to word the page honestly.
+        /// </summary>
+        public static bool BoostPowerOverridden
+        {
+            get { Load(); return _boostPowerOverridden; }
+            set { Load(); if (!CanChange || _loadFailed) return; lock (Gate) { _boostPowerOverridden = value; Save(); } }
         }
     }
 }

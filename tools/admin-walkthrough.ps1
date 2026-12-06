@@ -7,6 +7,8 @@
 #   - one HKLM "Run" value pointing at a file that does not exist
 #   - one exported driver package (inside the same temp folder)
 #   - a test install into "C:\Program Files\TuneForge-WalkthroughTest", uninstalled again
+#   - a short real boost: the Windows power mode is switched to Best performance and one service
+#     (SysMain or Windows Search) is paused, then both are put back and checked
 # It does not clean real files, install drivers, or run SFC / DISM repair.
 
 param([string]$Only = '')   # optional: run only steps whose name contains one of these comma-separated words

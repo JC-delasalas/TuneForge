@@ -1,7 +1,10 @@
 # Development helper for manual UI testing: brings the running TuneForge window to the front at a fixed
 # position and saves a picture of just that window (works even when other windows overlap it).
 #   .\tools\ui-capture.ps1 [-Out build\shots\live.png] [-NoActivate]
-param([string]$Out = '', [switch]$NoActivate, [int]$Width = 1280, [int]$Height = 800, [switch]$Release)   # -Release: stop keeping the window above others
+#   -Release     stop keeping the window above others
+#   -Background  show the window without bringing it forward, underneath everything else, and capture it
+#                there (for testing while someone is using the PC)
+param([string]$Out = '', [switch]$NoActivate, [int]$Width = 1280, [int]$Height = 800, [switch]$Release, [switch]$Background)
 
 Add-Type -AssemblyName System.Drawing
 Add-Type @"
@@ -23,11 +26,16 @@ public static class UiCap {
 "@
 $root = Split-Path -Parent $PSScriptRoot
 if (-not $Out) { $Out = Join-Path $root 'build\shots\live.png' }
-$p = Get-Process TuneForge -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
+$p = Get-Process TuneForge -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 -and $_.Path } | Select-Object -First 1
 if (-not $p) { "TuneForge is not running."; return }
 $h = $p.MainWindowHandle
 if ($Release) { [UiCap]::SetWindowPos($h, [IntPtr](-2), 0, 0, 0, 0, 0x13) | Out-Null; "window is no longer kept on top"; return }
-if (-not $NoActivate) {
+if ($Background) {
+    [UiCap]::ShowWindow($h, 4) | Out-Null                                            # show, do not activate
+    [UiCap]::SetWindowPos($h, [IntPtr]1, 40, 20, $Width, $Height, 0x10) | Out-Null   # bottom of the stack, do not activate
+    Start-Sleep -Milliseconds 600
+}
+elseif (-not $NoActivate) {
     [UiCap]::SetWindowPos($h, [IntPtr](-1), 0, 0, 0, 0, 0x13) | Out-Null   # keep above always-on-top widgets while testing
     [UiCap]::ShowWindow($h, 9) | Out-Null
     [UiCap]::MoveWindow($h, 40, 20, $Width, $Height, $true) | Out-Null

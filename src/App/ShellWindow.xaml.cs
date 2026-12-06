@@ -44,6 +44,7 @@ namespace TuneForge.App
 
             VersionText.Text = "VERSION " + AppInfo.Version;
             Add("dashboard", "Dashboard", "");
+            Add("boost", "Boost", "");
             Add("cleaner", "Cleaner", "");
             Add("large", "Large files", "");
             Add("health", "Health check", "");
@@ -67,6 +68,7 @@ namespace TuneForge.App
             Loaded += delegate
             {
                 Navigate(string.IsNullOrEmpty(startPage) ? "dashboard" : startPage);
+                try { if (CurrentPage != "boost" && Boost.Current() != null) ShowToast("A boost is still on. End it on the Boost page when you are done."); } catch { }
                 if (_shotPath != null) ScheduleScreenshot();
             };
         }
@@ -104,6 +106,7 @@ namespace TuneForge.App
         {
             switch (key)
             {
+                case "boost": return new Pages.BoostPage();
                 case "cleaner": return new Pages.CleanerPage();
                 case "health": return new Pages.HealthPage();
                 case "startup": return new Pages.StartupPage();

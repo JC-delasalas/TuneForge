@@ -58,6 +58,7 @@ namespace TuneForge.Cli
                 Step("Restore point", RestorePoint);
                 Step("DISM component store check", DismCheck);
                 Step("Component store health check (as shown in the app)", ComponentStoreCheck);
+                Step("Boost as administrator: power mode and one paused service, started and ended", delegate { BoostElevated(scratch); });
                 Step("Driver export (one driver, to a throw-away folder)", delegate { DriverExport(scratch); });
                 Step("Windows Update driver search", DriverSearch);
                 Step("All-users install and uninstall (test folder)", delegate { InstallRoundTrip(setupExe); });
@@ -93,6 +94,63 @@ namespace TuneForge.Cli
             try { body(); }
             catch (Exception ex) { Fail(name, ex.GetType().Name + ": " + ex.Message); }
             Line("   (" + sw.ElapsedMilliseconds + " ms)");
+        }
+
+        static bool ServiceRunning(string name)
+        {
+            foreach (BoostService s in BoostServices.List()) if (s.Name == name) return s.Running;
+            return false;
+        }
+
+        /// <summary>
+        /// A real boost, kept short: the power mode is switched and one Windows service from the fixed
+        /// list is paused, then the boost is ended and both are checked to be back as they were.
+        /// </summary>
+        static void BoostElevated(string scratch)
+        {
+            Boost.StateFileOverride = Path.Combine(scratch, "boost.json");
+            string service = null;
+            Guid before;
+            bool hasMode = PowerMode.TryGet(out before);
+            try
+            {
+                foreach (BoostService s in BoostServices.List())
+                    if (s.Exists && s.Running && (s.Name == "SysMain" || s.Name == "WSearch")) { service = s.Name; break; }
+                if (service == null) Info("Neither SysMain nor Windows Search is running, so no service is paused in this run.");
+
+                string error;
+                Check(!BoostServices.Stop("WinDefend", out error), "A service outside the fixed list is refused even as administrator", error);
+
+                BoostOptions o = new BoostOptions();
+                if (service != null) o.PauseServices.Add(service);
+                BoostReport start = Boost.Start(o, null);
+                Check(start.Ok, "Boost starts", string.Join(" ", start.Lines.ToArray()) + (start.Error == null ? "" : " " + start.Error));
+                Guid during;
+                PowerMode.TryGet(out during);
+                if (hasMode) Check(during == PowerMode.BestPerformance, "Power mode setting is Best performance during the boost", "was " + PowerMode.Name(before));
+                Guid effective;
+                if (hasMode && PowerMode.TryGetEffective(out effective))
+                    Info(effective == PowerMode.BestPerformance ? "Windows reports Best performance is in effect." : "Windows reports it is still running in " + PowerMode.Name(effective) + " mode: something else on this PC decides the real mode.");
+                if (service != null) Check(!ServiceRunning(service), "Service " + service + " is paused during the boost", "");
+                BoostState state = Boost.Current();
+                Check(state != null && state.StartedElevated && (service == null || state.ServicesStopped.Contains(service)), "The boost is recorded with what it changed", "");
+
+                BoostReport end = Boost.End(null);
+                Check(end.Ok && Boost.Current() == null, "Boost ends and the record is cleared", string.Join(" ", end.Lines.ToArray()));
+                Guid after;
+                PowerMode.TryGet(out after);
+                if (hasMode) Check(after == before, "Power mode is back to what it was", PowerMode.Name(after));
+                if (service != null) Check(ServiceRunning(service), "Service " + service + " is running again", "");
+            }
+            finally
+            {
+                // Whatever happened above, leave the PC as it was found.
+                Boost.StateFileOverride = null;
+                string ignore;
+                if (service != null && !ServiceRunning(service)) BoostServices.Start(service, out ignore);
+                Guid now;
+                if (hasMode && PowerMode.TryGet(out now) && now != before) PowerMode.Set(before);
+            }
         }
 
         static void Touch(string path, int ageHours)

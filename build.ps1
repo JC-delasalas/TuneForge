@@ -3,25 +3,29 @@
 #
 #   .\build.ps1            build everything and run the engine self-tests
 #   .\build.ps1 -SkipTests build only
-param([switch]$SkipTests)
+#   .\build.ps1 -BinDir build\bin-test   build the app into another folder, for when a running copy of
+#                                        TuneForge has build\bin in use (the installer still goes to dist\)
+param([switch]$SkipTests, [string]$BinDir = 'build\bin')
 
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 $msbuild = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\MSBuild.exe'
 if (-not (Test-Path $msbuild)) { throw "MSBuild not found at $msbuild (.NET Framework 4.8 is required)." }
 
-function Build-Project([string]$project) {
+function Build-Project([string]$project, [string[]]$extra = @()) {
     Write-Host "Building $project ..." -ForegroundColor Cyan
     # MSB3644 / MSB3270: reference assemblies are resolved from the GAC because no targeting pack is installed. Harmless.
-    & $msbuild (Join-Path $root $project) /nologo /v:m /clp:NoSummary /p:Configuration=Release |
+    & $msbuild (Join-Path $root $project) /nologo /v:m /clp:NoSummary /p:Configuration=Release @extra |
         Where-Object { $_ -notmatch 'MSB3644|MSB3270' } | ForEach-Object { Write-Host "  $_" }
     if ($LASTEXITCODE -ne 0) { throw "Build failed: $project" }
 }
 
-$bin = Join-Path $root 'build\bin'
+$bin = Join-Path $root $BinDir
+$binArgs = @()
+if ($BinDir -ne 'build\bin') { $binArgs = @("/p:OutputPath=$bin\") }
 
 # 1. Engine + command-line tool (also provides the icon generator).
-Build-Project 'src\Cli\Cli.csproj'
+Build-Project 'src\Cli\Cli.csproj' $binArgs
 
 # 2. App icon, drawn in code so there is no binary asset to trust.
 $ico = Join-Path $root 'src\App\Assets\app.ico'
@@ -29,7 +33,7 @@ $ico = Join-Path $root 'src\App\Assets\app.ico'
 if (-not (Test-Path $ico)) { throw 'Icon generation failed.' }
 
 # 3. The app.
-Build-Project 'src\App\App.csproj'
+Build-Project 'src\App\App.csproj' $binArgs
 
 # 4. Self-tests (sandboxed; they never touch real data).
 if (-not $SkipTests) {

@@ -156,7 +156,7 @@ environment variables that a program running as the user can set. This affects e
 
 ### 2.4.2 What is and is not verified
 
-Verified without administrator rights: 134 engine self-tests (including the junction-swap,
+Verified without administrator rights: 173 engine self-tests (including the junction-swap,
 redirected-root, stale-scan, damaged-settings and hard-link cases), read-only scans of every module
 against the real system, the Windows Update driver search, the winget listing, every page of the
 interface, and a per-user install, run and uninstall of the installer.
@@ -228,9 +228,76 @@ pressed and the prompt answered Yes: the standard copy closed, and the copy that
 elevated token, shows "Administrator" in the sidebar and reopened on the page the button was
 pressed from (Tools).
 
+### 2.4.4 Boost: what it is and what it is not
+
+Added on 2026-12-06 as the counterpart of IObit's "Turbo Boost" / "Game Booster". Those products do
+three real things (switch the power plan, stop background programs, stop services) and wrap them in
+things that do nothing or do harm (memory "cleaning", registry and network "tweaks"). TuneForge keeps
+the three real ones and leaves the rest out, and says so on the page.
+
+- **Power.** This PC, like most recent laptops, has only the Balanced plan; what moves the CPU
+  between saving power and full speed is Windows 11's *power mode* (Settings > System > Power). A
+  boost sets it to Best performance through the same call the Settings app uses
+  (`PowerSetActiveOverlayScheme`) and puts the previous mode back when it ends. Only Windows' own
+  three modes are ever accepted. Windows keeps a separate mode for battery and for mains; if the
+  power source changed during the boost, ending it says so instead of writing the wrong one.
+  **On this PC that step has no effect, and the app says so.** The setting changes, but Windows
+  keeps reporting the mode in effect as "Better battery" (Best power efficiency), both through
+  `PowerGetEffectiveOverlayScheme` and through its documented effective-power-mode notification,
+  with the old call and with the newer `PowerSetUserConfiguredACPowerMode`. Two timing runs (a
+  flat-out loop, and short bursts after pauses, alternating the modes four times) showed no
+  difference beyond noise. The system log shows one program managing power policy here:
+  `ipf_uf.exe`, Intel Dynamic Tuning, which laptop makers use for their own performance profiles
+  (on this MSI laptop that is MSI Center's User Scenario). That it is the cause is an inference, not
+  something proven. So after switching the setting, a boost waits up to 2.5 seconds for Windows to
+  report the mode as in effect; if it does not, the report and the page say the step did nothing
+  and point to the manufacturer's app, and the page remembers that for next time.
+- **Background apps.** The page lists the signed-in user's programs with memory and CPU use.
+  Nothing is ticked by default; ticks are remembered. Never listed and never closable: anything in
+  the Windows folder, Windows' session processes, Defender and Windows Security, TuneForge, and the
+  program that started TuneForge. Closing asks each window to close the way its X button does and
+  waits; an app that still shows a window (usually "save your work?") is left alone and reported.
+  Only what has no window left is ended. Which processes belong to the program is worked out again
+  at that moment from the program file's path, never from an earlier list.
+- **Services.** Optional, off by default, administrator only, and limited to a fixed list of six
+  (Windows Search, SysMain, Delivery Optimization, BITS, diagnostics, Print Spooler). A service is
+  stopped and later started; its start type is never changed, so a restart also brings it back. A
+  service another running service depends on is not stopped. The page says the gain is small.
+- **The record.** Each change is written to `boost.json` before the next step, so a boost can be
+  ended after a crash or a restart. A boost started as administrator is recorded in the
+  administrator-only folder and ended as administrator. A standard-mode boost ended from
+  administrator mode is not deleted from the user's folder (rule 14); the end is noted in the
+  administrator folder and the user's record is cleared on the next standard-mode start. The record
+  is validated when read: an edited file cannot name another power mode, another service or a
+  non-program file, and services are only ever read from the administrator's record.
+- **Gaming settings.** Game Mode, background recording and Game Bar capture write the same per-user
+  values the Settings app writes. The graphics card per program is the `UserGpuPreferences` value
+  Windows uses; other settings stored in the same value are kept. GPU scheduling is shown only.
+
+Verified: 39 self-tests (protection rules, the service list, graphics-card values in a throw-away
+registry key, a full start and end that closes a stand-in program, refusal of a protected program in
+the same request, an edited and an unreadable record, and that a mode which is not in effect is
+reported as such). Then the page itself was operated in standard
+mode through Windows' accessibility interface (`tools\ui-press.ps1`): a power-only boost changed the
+real power mode setting, reported that Windows did not follow it, and ending it from a freshly
+started copy of the app put the setting back; three stand-in
+programs showed a windowed app closed and reopened afterwards, an app that refuses to close left
+open with a message, and a windowless app ended; Background recording was switched on and off and
+checked in the registry; a throw-away graphics-card entry was set to High performance and removed
+without losing its other setting. That run found one defect: switches and chips reacted only to
+mouse and keyboard clicks, not to the accessibility interface a screen reader uses. Fixed on this
+page; the older Startup and Tools switches still have it.
+
+Not verified: pausing and restarting a real service and a boost started as administrator (an
+administrator test for it exists in `tools\admin-walkthrough.ps1`, but the Windows prompt was not
+answered), a boost around a real game with measured frame rates, closing real apps, and the file
+picker of "Add a game".
+
 ### 2.5 Modules
 
 - **Dashboard**: system summary, live CPU/RAM, health score derived only from real checks, Smart Scan.
+- **Boost**: power mode, closing chosen background apps, optional service pause, all restored on end;
+  Windows gaming switches and the graphics card per game.
 - **Cleaner**: temp files, Windows Update and Delivery Optimization caches, error reports, crash dumps,
   browser caches (Chrome, Edge, Brave, Firefox and others; cache only, never cookies/history/passwords),
   app caches, shader caches, developer caches (npm, pip, NuGet), Recycle Bin.
