@@ -334,5 +334,7 @@ Updating over a copy that is open (added 2026-12-06 after the first real update 
 Verified on a throw-away per-user install: update with the app open (app closed, files replaced),
 update while a file is held for three seconds (waits, then succeeds), update while a file is held
 for 25 seconds (exit code 1, nothing changed, clear message), and a copy running elsewhere left
-alone. Not yet verified: the same on the real Program Files install, which at the time of writing
-is still the mixed one (old app, new `tfcli.exe`) because the second Windows prompt was not answered.
+alone. The fixed installer then repaired the mixed Program Files install in 4 seconds: all files are
+byte-identical to the build, and the 171 self-tests pass from the installed copy. Not yet verified:
+the fixed installer updating the Program Files install while its app is open (no copy was open
+from that folder on this run).
