@@ -173,8 +173,12 @@ The walkthrough found one real bug (drive counters were queried the wrong way; f
 re-verified) and one finding about the build machine (DISM reports the component store as
 "repairable").
 
-Still not exercised: cleaning real system-wide files, installing a driver update, a full driver
-backup, SFC, and DISM repair. No real uninstall, leftover removal or app update has been performed
+DISM `/RestoreHealth` and SFC `/scannow` were then run for real on the build machine
+(`tools\repair-windows.ps1`, 2026-12-06): the repair took 36 minutes, SFC found no integrity
+violations, and the component store now reports no corruption.
+
+Still not exercised: cleaning real system-wide files, installing a driver update, and a full driver
+backup. No real uninstall, leftover removal or app update has been performed
 on real apps; those paths are covered by tests on throw-away data only.
 
 ### 2.5 Modules

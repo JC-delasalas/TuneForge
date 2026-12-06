@@ -1,4 +1,4 @@
-# TuneForge
+﻿# TuneForge
 
 A personal Windows 11 maintenance app: disk cleanup, system health checks, startup manager,
 uninstaller with leftover cleanup, software updates and driver updates. Built as a clean
@@ -68,8 +68,9 @@ These rules are covered by the self-tests (`tfcli.exe selftest`), which run in a
 - An administrator walkthrough (27 checks) covering elevated deletion on a Windows folder, the
   all-users startup toggle, restore points, DISM, drive health counters, driver export and a
   Program Files install and uninstall.
+- DISM repair and SFC were run for real once (`tools\repair-windows.ps1`) and fixed a flagged component store.
 - Not yet run: cleaning real system-wide files, installing a driver update, a full driver backup,
-  SFC and DISM repair, and uninstalling a real app. Treat the first use of each as a test.
+  and uninstalling a real app. Treat the first use of each as a test.
 
 While running as administrator the app deliberately does less: no per-user uninstallers, no winget,
 no Store apps, no settings changes, and leftovers or large files in your own folders are handled in
