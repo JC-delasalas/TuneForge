@@ -519,16 +519,28 @@ namespace TuneForge.Core
                 using (ServiceController sc = new ServiceController(name))
                 {
                     if (sc.Status != ServiceControllerStatus.Running) { error = "It is not running."; return false; }
-                    foreach (ServiceController dep in sc.DependentServices)
+                    // The dependents must stay usable until Stop() has run: Stop() walks this same
+                    // cached list again, and a disposed entry makes it throw. Found by the
+                    // administrator test on 2026-12-08.
+                    ServiceController[] dependents = sc.DependentServices;
+                    try
                     {
-                        bool running = dep.Status != ServiceControllerStatus.Stopped;
-                        string depName = dep.ServiceName;
-                        dep.Dispose();
-                        if (running) { error = "The service " + depName + " depends on it and is running."; return false; }
+                        foreach (ServiceController dep in dependents)
+                        {
+                            if (dep.Status != ServiceControllerStatus.Stopped)
+                            {
+                                error = "The service " + dep.ServiceName + " depends on it and is running.";
+                                return false;
+                            }
+                        }
+                        sc.Stop();
+                        sc.WaitForStatus(ServiceControllerStatus.Stopped, TimeSpan.FromSeconds(20));
+                        return true;
                     }
-                    sc.Stop();
-                    sc.WaitForStatus(ServiceControllerStatus.Stopped, TimeSpan.FromSeconds(20));
-                    return true;
+                    finally
+                    {
+                        foreach (ServiceController dep in dependents) dep.Dispose();
+                    }
                 }
             }
             catch (Exception ex) { error = ex.InnerException != null ? ex.InnerException.Message : ex.Message; return false; }

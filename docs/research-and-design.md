@@ -288,10 +288,18 @@ without losing its other setting. That run found one defect: switches and chips 
 mouse and keyboard clicks, not to the accessibility interface a screen reader uses. Fixed on this
 page; the older Startup and Tools switches still have it.
 
-Not verified: pausing and restarting a real service and a boost started as administrator (an
-administrator test for it exists in `tools\admin-walkthrough.ps1`, but the Windows prompt was not
-answered), a boost around a real game with measured frame rates, closing real apps, and the file
-picker of "Add a game".
+Administrator test, 2026-12-08 (`tools\admin-walkthrough.ps1`, 7 of 9 checks passed): a service
+outside the fixed list was refused, the boost started and ended, the power mode setting was changed
+and put back, and Windows Search was running afterwards. Two checks failed for one reason: pausing
+the service threw "Cannot access a disposed object". `BoostServices.Stop` disposed the list of
+dependent services after checking them, and the framework's own `Stop()` walks that same cached
+list again. The boost reported the failure honestly and nothing was left changed. Fixed by keeping
+the list alive until the stop has finished. The fix builds and passes the self-tests, which cannot
+reach this code (it needs administrator rights); it has not been re-run as administrator, because
+the Windows prompt for the re-run was not answered.
+
+Not verified: the service pause after that fix, a boost around a real game with measured frame
+rates, closing real apps, and the file picker of "Add a game".
 
 ### 2.4.5 The rest of the Advanced SystemCare toolbox
 
@@ -352,9 +360,13 @@ files shredded after a cancelled first attempt, a 4-hour shutdown timer set and 
 with `shutdown /a` afterwards), and a system report saved. Read-only runs on real data: 554 duplicate
 groups in Downloads in 93 seconds, 130 empty folders in the profile in 5 seconds.
 
-Not verified: the drive check, removing an all-users shortcut and the refusals while elevated (an
-administrator test covers them, `tools\admin-walkthrough.ps1`, but the Windows prompt was not
-answered), the folder and file pickers, and any removal of real duplicates or folders.
+Administrator test, 2026-12-08 (`tools\admin-walkthrough.ps1`, all 7 checks passed): a throw-away
+broken shortcut in the all-users Start menu was found and removed, a file that is not a shortcut in
+that folder was refused, a duplicate and an empty folder in the user's profile were not removed
+while elevated, the shredder refused while elevated, and `chkdsk C: /scan` ran to the end in 4.7
+minutes with no errors found.
+
+Not verified: the folder and file pickers, and any removal of real duplicates or folders.
 
 ### 2.5 Modules
 

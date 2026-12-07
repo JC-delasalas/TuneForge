@@ -82,8 +82,10 @@ These rules are covered by the self-tests (`tfcli.exe selftest`), which run in a
   Both have been run to completion: the installer installed, and the app reopened as administrator on the same page.
 - The Boost page, operated through Windows' accessibility interface in standard mode: boosts started
   and ended with the real power mode, stand-in apps closed, left open and reopened, the gaming
-  switches and the graphics-card choice. Not yet run: pausing services (needs administrator), a boost
-  around a real game, and closing your real apps.
+  switches and the graphics-card choice. As administrator (2026-12-08): the boost started and ended
+  and the power mode was put back, but pausing a service failed with an internal error. That bug is
+  fixed in the code; the fix has not been re-run as administrator yet. Not yet run: a boost around a
+  real game, and closing your real apps.
 - On the PC this was built on, switching Windows' power mode has no effect: Windows keeps running in
   its efficiency mode whatever the setting says, most likely because the laptop maker's performance
   software decides it. The Boost page detects this and says so instead of claiming a speed-up. On
@@ -91,8 +93,9 @@ These rules are covered by the self-tests (`tfcli.exe selftest`), which run in a
 - The File tools and the new Tools items, operated the same way on throw-away files: duplicates
   found and the extra copies recycled (ticking every copy is refused), empty folders recycled, a
   broken Start menu shortcut removed while a real one was left alone, two files shredded, a shutdown
-  timer set and cancelled, a system report saved. Not yet run: the drive check and removing an
-  all-users shortcut (both need administrator), and these tools on your real files.
+  timer set and cancelled, a system report saved. As administrator (2026-12-08): the drive check ran
+  to the end (4.7 minutes, no errors found), a throw-away all-users shortcut was removed, and the
+  tools refused to touch personal files while elevated. Not yet run: these tools on your real files.
 - The uninstaller has been used for real: the activity history shows three iTop programs removed on
   2026-12-06, and they are gone from the installed-programs list.
 - Not yet run: cleaning real system-wide files, installing a driver update and a full driver backup.
