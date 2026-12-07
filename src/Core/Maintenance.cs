@@ -101,6 +101,42 @@ namespace TuneForge.Core
             return r;
         }
 
+        /// <summary>
+        /// Checks a drive's file system for errors while Windows keeps running (chkdsk /scan). Read-only
+        /// as far as files are concerned: it reports, and queues anything that needs an offline repair
+        /// for the next restart instead of locking the drive now. Needs admin.
+        /// </summary>
+        public static ProcessResult CheckDrive(string driveLetter, Action<string> onLine, CancellationToken ct)
+        {
+            if (!Regex.IsMatch(driveLetter ?? "", @"^[A-Za-z]:$")) { ProcessResult bad = new ProcessResult(); bad.ExitCode = -1; bad.Output = "Invalid drive."; return bad; }
+            ProcessResult r = ProcessRunner.Run(ProcessRunner.System32("chkdsk.exe"), driveLetter + " /scan", 2 * 60 * 60 * 1000, Oem, onLine, ct);
+            History.Add("Tools", "Checked drive " + driveLetter + " for errors (chkdsk /scan, exit code " + r.ExitCode + ")");
+            return r;
+        }
+
+        // ---------------- Shutdown timer ----------------
+        /// <summary>
+        /// Asks Windows to shut the PC down after a delay. Windows shows its own notice and, when the
+        /// time comes, closes every app without asking, so unsaved work is lost: callers must say so.
+        /// </summary>
+        public static bool ScheduleShutdown(int minutes, out string message)
+        {
+            if (minutes < 1 || minutes > 24 * 60) { message = "Choose between 1 minute and 24 hours."; return false; }
+            ProcessResult r = ProcessRunner.Run(ProcessRunner.System32("shutdown.exe"), "/s /t " + (minutes * 60) + " /c \"TuneForge shutdown timer\"", 15000, Oem, null, CancellationToken.None);
+            message = (r.Output ?? "").Trim();
+            if (r.Success) History.Add("Tools", "Shutdown timer set for " + DateTime.Now.AddMinutes(minutes).ToString("HH:mm"));
+            else if (r.ExitCode == 1190) message = "A shutdown is already scheduled. Cancel it first.";
+            return r.Success;
+        }
+
+        /// <summary>Cancels a pending shutdown. False when none was pending.</summary>
+        public static bool CancelShutdown()
+        {
+            ProcessResult r = ProcessRunner.Run(ProcessRunner.System32("shutdown.exe"), "/a", 15000);
+            if (r.Success) History.Add("Tools", "Shutdown timer cancelled");
+            return r.Success;
+        }
+
         /// <summary>Removes superseded Windows component versions with DISM. Needs admin. Never uses /ResetBase.</summary>
         public static ProcessResult ComponentCleanup(Action<string> onLine, CancellationToken ct)
         {

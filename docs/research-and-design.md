@@ -156,7 +156,7 @@ environment variables that a program running as the user can set. This affects e
 
 ### 2.4.2 What is and is not verified
 
-Verified without administrator rights: 173 engine self-tests (including the junction-swap,
+Verified without administrator rights: 211 engine self-tests (including the junction-swap,
 redirected-root, stale-scan, damaged-settings and hard-link cases), read-only scans of every module
 against the real system, the Windows Update driver search, the winget listing, every page of the
 interface, and a per-user install, run and uninstall of the installer.
@@ -293,6 +293,69 @@ administrator test for it exists in `tools\admin-walkthrough.ps1`, but the Windo
 answered), a boost around a real game with measured frame rates, closing real apps, and the file
 picker of "Add a game".
 
+### 2.4.5 The rest of the Advanced SystemCare toolbox
+
+Added on 2026-12-08. The list of tools was read from the toolbox text file of the Advanced
+SystemCare 19.5 that is installed on the build PC, not taken from memory.
+
+| Advanced SystemCare tool | TuneForge | Why |
+|---|---|---|
+| Disk Cleaner, Large File Finder, Startup Manager, Win Fix, Turbo Boost, Software Updater | Already there | Cleaner, Large files, Startup apps, DISM/SFC, Boost, winget |
+| Cloned Files Scanner | **File tools: Duplicates** | Real space, when the comparison is exact |
+| Empty Folder Scanner | **File tools: Empty folders** | Tidiness only; the page says so |
+| Shortcut Fixer | **File tools: Broken shortcuts** | Uninstalls leave them behind |
+| File Shredder | **File tools: Shredder** | Useful against ordinary recovery tools; limits stated on the page |
+| Disk Doctor | **Tools: Check drive C:** | Windows' own `chkdsk /scan` |
+| Auto Shutdown | **Tools: Shutdown timer** | Windows' own `shutdown /s /t` |
+| System Information | **Tools: Save a system report** | A text file of what the app already reads |
+| Default Programs, MyWin10 | Shortcuts to Windows Settings | Windows has the pages; nothing to add |
+| Process Manager | Not built | The Boost page lists and closes apps; Task Manager does the rest |
+| Registry Cleaner, Registry Defrag, Smart RAM, Internet Booster | **Left out** | See 1.1: no benefit, real risk |
+| Undelete, Context Menu Manager, DNS Protector, FaceID | Not built | Recovery and shell-extension editing are easy to get wrong; the others duplicate Windows Security |
+
+Rules the new file tools share with Large files: only the user's personal files (never Windows,
+installed programs, app data, another account, a hidden system folder or the never-clean list), links
+are never followed, removal goes to the Recycle Bin after an explicit tick and a confirmation, and it
+works in standard mode only.
+
+- **Duplicates.** Size, then a fingerprint of the first and last 64 KB, then SHA-256 of the whole
+  file: nothing is called a duplicate until every byte was read. Cloud-only files are skipped
+  (reading them would download them) and two names for one physical file are not copies. A group is
+  left alone if every copy was chosen, or if no copy that would stay is still there unchanged
+  (size and time compared with the scan). A stopped scan lists nothing. The page shows the 150
+  groups that waste most space.
+- **Empty folders.** A folder counts as empty when no file exists anywhere inside it; only the top of
+  an empty chain is listed. Dot-named folders (.git, .vs) and everything in them, hidden and system
+  folders, and the folders Windows knows by name (profile, Documents, Desktop, AppData, Start menu)
+  are never listed. Emptiness is checked again at removal.
+- **Broken shortcuts.** Desktop and Start menu only. Broken means: the target is a plain path on a
+  fixed drive that is connected now, and nothing is there. Network, removable-drive and Store-app
+  targets are never reported. The user's own go to the Recycle Bin; all-users shortcuts need
+  administrator rights and are deleted through a handle after checking the file is a `.lnk` inside
+  one of the two all-users folders.
+- **Shredder.** One pass of random data written through to the drive, then truncate, rename and
+  delete. Refused: anything that is not a personal file, a file with a second hard link, cloud-only,
+  compressed, sparse or encrypted files (Windows writes those elsewhere instead of over the old
+  data), and a file another program has open. The history records the count, never the names. The
+  page states what it cannot do: other copies (cloud, backups, File History) and, on an SSD, old
+  data in cells the drive has not reused, which software cannot reach.
+- **Shutdown timer.** Windows closes every app without asking when a timed shutdown fires, so the
+  confirmation says that before anything is scheduled.
+
+Verified: 34 self-tests (211 in all with the Recycle Bin moves), in a throw-away folder in the
+user's profile because the usual sandbox is under AppData, which these tools refuse. Then the pages
+were operated through the accessibility interface on throw-away data: three identical 2 MB files and
+one that differs by a single byte (the odd one never listed; ticking all three refused; two recycled,
+the oldest kept), three empty folders (two recycled), a broken Start menu shortcut removed while a
+real broken one (Antigravity) was left untouched, a Windows file refused by the shredder and two test
+files shredded after a cancelled first attempt, a 4-hour shutdown timer set and cancelled (confirmed
+with `shutdown /a` afterwards), and a system report saved. Read-only runs on real data: 554 duplicate
+groups in Downloads in 93 seconds, 130 empty folders in the profile in 5 seconds.
+
+Not verified: the drive check, removing an all-users shortcut and the refusals while elevated (an
+administrator test covers them, `tools\admin-walkthrough.ps1`, but the Windows prompt was not
+answered), the folder and file pickers, and any removal of real duplicates or folders.
+
 ### 2.5 Modules
 
 - **Dashboard**: system summary, live CPU/RAM, health score derived only from real checks, Smart Scan.
@@ -309,9 +372,9 @@ picker of "Add a game".
 - **Drivers**: installed driver inventory, problem devices, Windows Update driver search and install,
   driver backup, official manufacturer tool links.
 - **Software updates**: winget upgrade list and install.
-- **Large files**: the biggest personal files in the profile or on a drive; per-file removal to the Recycle Bin.
+- **File tools**: large files, duplicates, empty folders and broken shortcuts (to the Recycle Bin), and a shredder.
 - **Settings**: never-clean exclusions and the temp-file age (floor of 24 hours).
-- **Tools**: power plan, DNS flush, drive optimize, component store cleanup, restore point, weekly
+- **Tools**: drive error check, system report, shutdown timer, power plan, DNS flush, drive optimize, component store cleanup, restore point, weekly
   cleanup schedule, Windows tool shortcuts, action history.
 
 ### 2.6 Installer

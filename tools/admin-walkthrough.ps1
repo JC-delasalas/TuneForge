@@ -9,6 +9,9 @@
 #   - a test install into "C:\Program Files\TuneForge-WalkthroughTest", uninstalled again
 #   - a short real boost: the Windows power mode is switched to Best performance and one service
 #     (SysMain or Windows Search) is paused, then both are put back and checked
+#   - one throw-away broken shortcut in the all-users Start menu, removed again, and a throw-away
+#     folder in your profile (used to check that your own files are refused while elevated)
+#   - a read-only check of drive C: (chkdsk /scan), which can take a few minutes
 # It does not clean real files, install drivers, or run SFC / DISM repair.
 
 param([string]$Only = '')   # optional: run only steps whose name contains one of these comma-separated words

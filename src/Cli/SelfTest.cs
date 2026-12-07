@@ -39,6 +39,7 @@ namespace TuneForge.Cli
                 Section("Leftover scanner (sandbox app)", delegate(string s) { LeftoverSandbox(s, withRecycle); }, sandbox);
                 Section("Settings and exclusions", SettingsAndExclusions, sandbox);
                 Section("Large-file finder", delegate(string s) { LargeFilesTest(s, withRecycle); }, sandbox);
+                Section("File tools (throw-away folder in your profile)", delegate(string s) { FileToolsTest(s, withRecycle); }, sandbox);
                 Section("Startup toggle (throw-away entry)", StartupToggle, sandbox);
                 Section("History log", HistoryLog, sandbox);
                 Section("Starting our own program again", SelfLaunch, sandbox);
@@ -466,6 +467,212 @@ namespace TuneForge.Cli
                 finally { try { if (File.Exists(mine)) File.Delete(mine); } catch { } }
             }
             else Console.WriteLine("  skip  Recycle Bin move of a personal file (run with --with-recycle to include it)");
+        }
+
+        // ------------------------------------------------------------------
+        [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true)]
+        static extern bool CreateHardLinkW(string newName, string existingName, IntPtr security);
+
+        static void WriteFile(string path, int size, int seed, int changeAt)
+        {
+            byte[] data = new byte[size];
+            new Random(seed).NextBytes(data);
+            if (changeAt >= 0) data[changeAt] ^= 0xFF;
+            File.WriteAllBytes(path, data);
+        }
+
+        // The file tools only accept personal files, and the usual test sandbox is under AppData (which they
+        // refuse, as checked below). So these tests use a throw-away folder directly in the user's profile,
+        // created here and deleted again at the end. Nothing else in the profile is read or changed.
+        static void FileToolsTest(string sandbox, bool withRecycle)
+        {
+            string profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            string win = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+            string home = Path.Combine(profile, "tuneforge-selftest-" + Guid.NewGuid().ToString("N").Substring(0, 6));
+            Directory.CreateDirectory(home);
+            try
+            {
+                // ---- duplicates ----
+                string dups = Path.Combine(home, "dups");
+                Directory.CreateDirectory(Path.Combine(dups, "copy"));
+                WriteFile(Path.Combine(dups, "a.bin"), 300000, 1, -1);
+                WriteFile(Path.Combine(dups, "copy", "b.bin"), 300000, 1, -1);            // identical to a.bin
+                WriteFile(Path.Combine(dups, "middle.bin"), 300000, 1, 150000);           // same size, same start and end, one byte differs in the middle
+                WriteFile(Path.Combine(dups, "other.bin"), 300001, 1, -1);                // different size
+                WriteFile(Path.Combine(dups, "tiny1.bin"), 500, 2, -1);
+                WriteFile(Path.Combine(dups, "tiny2.bin"), 500, 2, -1);                   // identical but below the size limit
+                WriteFile(Path.Combine(dups, "s1.bin"), 90000, 3, -1);
+                WriteFile(Path.Combine(dups, "s2.bin"), 90000, 3, -1);                    // identical, smaller than the two fingerprinted ends together
+                WriteFile(Path.Combine(dups, "s3.bin"), 90000, 3, 70000);                 // differs only in the second 64 KB
+                bool linked = CreateHardLinkW(Path.Combine(dups, "a-second-name.bin"), Path.Combine(dups, "a.bin"), IntPtr.Zero);
+                Directory.CreateDirectory(Path.Combine(dups, ".hidden-tool"));
+                WriteFile(Path.Combine(dups, ".hidden-tool", "a-copy.bin"), 300000, 1, -1); // a copy inside a dot-folder is still a copy of a personal file
+                File.SetLastWriteTimeUtc(Path.Combine(dups, "a.bin"), new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+
+                List<DuplicateGroup> groups = DuplicateFinder.Scan(dups, 1000, CancellationToken.None, null);
+                DuplicateGroup big = groups.Find(delegate(DuplicateGroup g) { return g.Size == 300000; });
+                DuplicateGroup small = groups.Find(delegate(DuplicateGroup g) { return g.Size == 90000; });
+                Check(groups.Count == 2 && big != null && small != null, "duplicates are found in groups (" + groups.Count + " groups)");
+                Check(big != null && big.Files.Count == 3 && small != null && small.Files.Count == 2, "a file that differs by one byte in the middle is not called a duplicate");
+                Check(!linked || (big != null && big.Files.FindAll(delegate(DuplicateFile f) { return f.Name.StartsWith("a"); }).Count == 2), "a second name for the same file (hard link) is not counted as a copy");
+                Check(big != null && big.Wasted == 600000 && groups[0] == big, "the group that wastes most space comes first");
+                Check(DuplicateFinder.Scan(dups, 1000000, CancellationToken.None, null).Count == 0, "files under the size limit are not compared");
+                CancellationTokenSource stopped = new CancellationTokenSource();
+                stopped.Cancel();
+                Check(DuplicateFinder.Scan(dups, 1000, stopped.Token, null).Count == 0, "a cancelled scan returns nothing rather than half-checked groups");
+
+                if (big != null)
+                {
+                    List<string> all = new List<string>();
+                    foreach (DuplicateFile f in big.Files) all.Add(f.Path);
+                    RecycleResult none = DuplicateFinder.Recycle(groups, all);
+                    Check(none.Moved == 0 && none.Refused.Count == 3 && File.Exists(all[0]) && File.Exists(all[1]) && File.Exists(all[2]), "choosing every copy of a file removes none of them");
+
+                    // The copy that would stay behind changes after the scan: nothing may be removed on its account.
+                    DuplicateFile stays = big.Files[0];
+                    List<string> others = new List<string>();
+                    for (int i = 1; i < big.Files.Count; i++) others.Add(big.Files[i].Path);
+                    byte[] original = File.ReadAllBytes(stays.Path);
+                    File.WriteAllText(stays.Path, "changed since the scan");
+                    RecycleResult stale = DuplicateFinder.Recycle(groups, others);
+                    Check(stale.Moved == 0 && File.Exists(others[0]), "if the copy that stays was changed after the scan, the other copies are kept");
+                    File.WriteAllBytes(stays.Path, original);
+                    File.SetLastWriteTimeUtc(stays.Path, stays.ModifiedUtc);
+
+                    if (withRecycle)
+                    {
+                        List<string> one = new List<string>();
+                        one.Add(Path.Combine(dups, "copy", "b.bin"));
+                        RecycleResult moved = DuplicateFinder.Recycle(groups, one);
+                        Check(moved.Moved == 1 && !File.Exists(one[0]) && File.Exists(stays.Path), "one chosen copy goes to the Recycle Bin and the others stay");
+                    }
+                    else Console.WriteLine("  skip  Recycle Bin move of a duplicate (run with --with-recycle to include it)");
+                }
+                string inAppData = Path.Combine(sandbox, "dups-appdata");
+                Directory.CreateDirectory(inAppData);
+                WriteFile(Path.Combine(inAppData, "x1.bin"), 5000, 4, -1);
+                WriteFile(Path.Combine(inAppData, "x2.bin"), 5000, 4, -1);
+                List<DuplicateGroup> appGroups = DuplicateFinder.Scan(inAppData, 1000, CancellationToken.None, null);
+                List<string> x1 = new List<string>();
+                x1.Add(Path.Combine(inAppData, "x1.bin"));
+                Check(appGroups.Count == 1 && DuplicateFinder.Recycle(appGroups, x1).Moved == 0 && File.Exists(x1[0]), "a duplicate under AppData is never removed");
+
+                // ---- empty folders ----
+                string tree = Path.Combine(home, "tree");
+                Directory.CreateDirectory(Path.Combine(tree, "empty-chain", "deeper", "deepest"));
+                Directory.CreateDirectory(Path.Combine(tree, "has-file", "empty-inside"));
+                File.WriteAllText(Path.Combine(tree, "has-file", "note.txt"), "x");
+                Directory.CreateDirectory(Path.Combine(tree, "project", ".git", "refs", "tags"));
+                Directory.CreateDirectory(Path.Combine(tree, "project", "src"));
+                File.WriteAllText(Path.Combine(tree, "project", "readme.md"), "x");
+                Directory.CreateDirectory(Path.Combine(tree, "only-a-dot-folder", ".cache"));
+                DirectoryInfo hidden = Directory.CreateDirectory(Path.Combine(tree, "hidden-empty"));
+                hidden.Attributes |= FileAttributes.Hidden;
+                List<string> empty = EmptyFolderFinder.Scan(tree, CancellationToken.None, null);
+                Predicate<string> has = delegate(string name) { return empty.Exists(delegate(string p) { return p.EndsWith("\\" + name, StringComparison.OrdinalIgnoreCase); }); };
+                Check(has("empty-chain") && !has("deeper") && !has("deepest"), "a chain of empty folders is listed once, at its top");
+                Check(has("empty-inside") && !has("has-file"), "an empty folder inside a used folder is listed, the used folder is not");
+                Check(has("src") && !empty.Exists(delegate(string p) { return p.IndexOf("\\.git", StringComparison.OrdinalIgnoreCase) >= 0; }), "nothing inside .git is ever listed");
+                Check(!has("only-a-dot-folder") && !has(".cache") && !has("hidden-empty"), "dot-named and hidden folders count as in use");
+                Check(empty.Count == 3, "nothing else is listed (" + empty.Count + " folders)");
+                Check(!SafePath.CanRecycleUserFolder(profile) && !SafePath.CanRecycleUserFolder(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments)) &&
+                      !SafePath.CanRecycleUserFolder(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory)), "the profile, Documents and Desktop can never be removed as empty folders");
+                Check(!SafePath.CanRecycleUserFolder(Path.Combine(win, "Temp")) && !SafePath.CanRecycleUserFolder(sandbox) && !SafePath.CanRecycleUserFolder(Path.Combine(tree, "project", ".git")) && !SafePath.CanRecycleUserFolder(@"C:\"), "nor a Windows folder, an AppData folder, a dot-folder or a drive");
+                Check(SafePath.CanRecycleUserFolder(Path.Combine(tree, "empty-chain")), "an ordinary empty folder of yours is accepted");
+                List<string> notEmpty = new List<string>();
+                notEmpty.Add(Path.Combine(tree, "has-file"));
+                notEmpty.Add(Path.Combine(win, "Temp"));
+                RecycleResult kept = EmptyFolderFinder.Recycle(notEmpty);
+                Check(kept.Moved == 0 && kept.Refused.Count == 2 && File.Exists(Path.Combine(tree, "has-file", "note.txt")), "a folder that is not empty (any more) is never removed");
+                if (withRecycle)
+                {
+                    List<string> chain = new List<string>();
+                    chain.Add(Path.Combine(tree, "empty-chain"));
+                    Check(EmptyFolderFinder.Recycle(chain).Moved == 1 && !Directory.Exists(chain[0]), "an empty folder goes to the Recycle Bin");
+                }
+                else Console.WriteLine("  skip  Recycle Bin move of an empty folder (run with --with-recycle to include it)");
+
+                // ---- broken shortcuts ----
+                Check(ShortcutFinder.IsMissing(Path.Combine(home, "gone.exe")) && !ShortcutFinder.IsMissing(Path.Combine(win, "explorer.exe")) && !ShortcutFinder.IsMissing(home), "a shortcut is broken only when its target is not there");
+                Check(!ShortcutFinder.IsMissing("") && !ShortcutFinder.IsMissing(null) && !ShortcutFinder.IsMissing(@"\\server\share\app.exe") && !ShortcutFinder.IsMissing(@"C:\Program Files\WindowsApps\Some.App\app.exe"), "empty, network and Store-app targets are never called broken");
+                string noDrive = null;
+                foreach (char c in "ZYXWVUTSRQ") if (!Directory.Exists(c + ":\\")) { noDrive = c + ":\\app.exe"; break; }
+                if (noDrive != null) Check(!ShortcutFinder.IsMissing(noDrive), "a target on a drive that is not connected is not called broken");
+                string lnk = Path.Combine(home, "broken.lnk");
+                try
+                {
+                    dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
+                    dynamic sc = shell.CreateShortcut(lnk);
+                    sc.TargetPath = Path.Combine(home, "gone.exe");
+                    sc.Save();
+                }
+                catch { }
+                Check(File.Exists(lnk) && string.Equals(ShortcutFinder.TargetOf(lnk), Path.Combine(home, "gone.exe"), StringComparison.OrdinalIgnoreCase), "a shortcut's target can be read");
+                List<string> elsewhere = new List<string>();
+                elsewhere.Add(lnk);
+                elsewhere.Add(Path.Combine(win, "explorer.exe"));
+                ShortcutRemoveResult sr = ShortcutFinder.Remove(elsewhere);
+                Check(sr.Removed == 0 && sr.Refused.Count == 2 && File.Exists(lnk), "only shortcuts on the Desktop or in the Start menu can be removed");
+                Check(ShortcutFinder.Scan(CancellationToken.None) != null, "the Desktop and Start menu scan runs");
+                if (withRecycle && !Elevation.IsElevated)
+                {
+                    string startMenu = Path.Combine(SafePath.RoamingAppData, "Microsoft", "Windows", "Start Menu", "Programs");
+                    string mine = Path.Combine(startMenu, "TuneForge selftest " + Guid.NewGuid().ToString("N").Substring(0, 6) + ".lnk");
+                    try
+                    {
+                        File.Copy(lnk, mine);
+                        List<BrokenShortcut> found = ShortcutFinder.Scan(CancellationToken.None);
+                        Check(found.Exists(delegate(BrokenShortcut b) { return string.Equals(b.Path, mine, StringComparison.OrdinalIgnoreCase) && !b.AllUsers; }), "a broken shortcut in the Start menu is found");
+                        List<string> pick = new List<string>();
+                        pick.Add(mine);
+                        Check(ShortcutFinder.Remove(pick).Removed == 1 && !File.Exists(mine), "and goes to the Recycle Bin when removed");
+                    }
+                    finally { try { if (File.Exists(mine)) File.Delete(mine); } catch { } }
+                }
+                else Console.WriteLine("  skip  removing a broken Start menu shortcut (run with --with-recycle to include it)");
+
+                // ---- shredder ----
+                string secret = Path.Combine(home, "secret.txt");
+                File.WriteAllText(secret, new string('S', 200000));
+                long size; string why;
+                Check(Shredder.WhyNot(Path.Combine(win, "explorer.exe")) != null && Shredder.WhyNot(Path.Combine(sandbox, "history.log")) != null && Shredder.WhyNot(home) != null && Shredder.WhyNot(Path.Combine(home, "missing.txt")) != null,
+                      "a Windows file, an AppData file, a folder and a missing file cannot be shredded");
+                long explorerSize = new FileInfo(Path.Combine(win, "explorer.exe")).Length;
+                Check(!Shredder.Shred(Path.Combine(win, "explorer.exe"), out size, out why) && new FileInfo(Path.Combine(win, "explorer.exe")).Length == explorerSize, "asking to shred a Windows file changes nothing");
+                string twoNames = Path.Combine(home, "two-names.txt");
+                File.WriteAllText(twoNames, "linked");
+                if (CreateHardLinkW(Path.Combine(home, "two-names-b.txt"), twoNames, IntPtr.Zero))
+                    Check(!Shredder.Shred(twoNames, out size, out why) && File.ReadAllText(twoNames) == "linked", "a file that has a second name is refused, untouched (" + why + ")");
+                using (FileStream open = new FileStream(secret, FileMode.Open, FileAccess.Read, FileShare.Read))
+                    Check(!Shredder.Shred(secret, out size, out why) && open.Length == 200000, "a file that is open in another program is refused, untouched");
+                File.SetAttributes(secret, FileAttributes.ReadOnly);
+                bool shredded = Shredder.Shred(secret, out size, out why);
+                Check(shredded && size == 200000 && !File.Exists(secret), "a personal file is overwritten and deleted, read-only or not" + (shredded ? "" : " (" + why + ")"));
+                Check(Directory.GetFiles(home, "*.tmp").Length == 0, "no renamed remains are left behind");
+                List<string> batch = new List<string>();
+                string s1 = Path.Combine(home, "batch1.txt"), s2 = Path.Combine(home, "batch2.txt");
+                File.WriteAllText(s1, "one"); File.WriteAllText(s2, "");
+                batch.Add(s1); batch.Add(s2); batch.Add(Path.Combine(win, "explorer.exe"));
+                ShredResult res = Shredder.ShredAll(batch, null);
+                Check(res.Shredded == 2 && res.Refused.Count == 1 && !File.Exists(s1) && !File.Exists(s2), "several files are shredded together and a refused one is reported");
+                bool named = false;
+                foreach (HistoryEntry e in History.Recent(10)) if (e.Text.IndexOf("batch1", StringComparison.OrdinalIgnoreCase) >= 0 || e.Text.IndexOf("secret", StringComparison.OrdinalIgnoreCase) >= 0) named = true;
+                Check(!named, "the history records that files were shredded, not their names");
+
+                // ---- tools ----
+                string msg;
+                Check(!Maintenance.ScheduleShutdown(0, out msg) && !Maintenance.ScheduleShutdown(100000, out msg), "a shutdown timer outside 1 minute to 24 hours is refused");
+                Check(!Maintenance.CheckDrive("C:\\Windows", null, CancellationToken.None).Started && !Maintenance.CheckDrive("", null, CancellationToken.None).Started, "the drive check only accepts a drive letter");
+            }
+            finally
+            {
+                try
+                {
+                    foreach (string f in Directory.GetFiles(home, "*", SearchOption.AllDirectories)) File.SetAttributes(f, FileAttributes.Normal);
+                    Directory.Delete(home, true);
+                }
+                catch { }
+            }
         }
 
         // ------------------------------------------------------------------

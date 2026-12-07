@@ -7,8 +7,9 @@
 #   .\tools\ui-press.ps1 -Toggle "Google Chrome"       flip a tick box or switch (by name or label)
 #   .\tools\ui-press.ps1 -Select "High performance" -Near "game.exe"   choose a chip in the row that mentions the text
 #   .\tools\ui-press.ps1 -Nav    "Boost"               open a page from the sidebar
+#   .\tools\ui-press.ps1 -SetText PathBox -Value "C:\x"  put text in a box (by its name in the XAML)
 #   .\tools\ui-press.ps1 -Texts  [-Match regex]        list the text on screen
-param([string]$Press, [string]$Toggle, [string]$Select, [string]$Near, [string]$Nav, [int]$Scroll = -1, [switch]$Texts, [string]$Match = '.')   # -Scroll 0..100: scroll the page (0 = top, 100 = bottom)
+param([string]$Press, [string]$Toggle, [string]$Select, [string]$Near, [string]$Nav, [string]$SetText, [string]$Value = '', [int]$Scroll = -1, [switch]$Texts, [string]$Match = '.')   # -Scroll 0..100: scroll the page (0 = top, 100 = bottom)
 
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 $A = [System.Windows.Automation.AutomationElement]
@@ -40,6 +41,12 @@ function Closest-To-Text($candidates, $text) {
     return $best
 }
 
+if ($SetText) {
+    $box = Find-One $T::Edit $SetText
+    if (-not $box) { "No text box '$SetText'."; return }
+    $box.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($Value)
+    "typed into: $SetText"
+}
 if ($Press) {
     if ($Near) { $named = @(); foreach ($x in (Find-All $T::Button)) { if ($x.Current.Name -eq $Press) { $named += $x } }; $b = Closest-To-Text $named $Near }
     else { $b = Find-One $T::Button $Press }

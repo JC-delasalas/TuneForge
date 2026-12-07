@@ -34,6 +34,16 @@ namespace TuneForge.Cli
                     case "repair": return Repair.Run(args.Length > 1 ? args[1] : null);
                     case "makeicon": IconGen.Write(args[1]); Console.WriteLine("icon written: " + args[1]); return 0;
                     case "boost": BoostInfo(); return 0;
+                    case "duplicates":
+                        foreach (DuplicateGroup g in DuplicateFinder.Scan(args.Length > 1 ? args[1] : LargeFileFinder.ProfileRoot, 1024 * 1024, CancellationToken.None, null))
+                        {
+                            Console.WriteLine(g.Files.Count + " copies, " + Fmt.Bytes(g.Size) + " each (" + Fmt.Bytes(g.Wasted) + " extra)");
+                            foreach (DuplicateFile f in g.Files) Console.WriteLine("    " + f.ModifiedUtc.ToLocalTime().ToString("yyyy-MM-dd") + "  " + f.Path);
+                        }
+                        return 0;
+                    case "emptyfolders": foreach (string d in EmptyFolderFinder.Scan(args.Length > 1 ? args[1] : LargeFileFinder.ProfileRoot, CancellationToken.None, null)) Console.WriteLine(d); return 0;
+                    case "shortcuts": foreach (BrokenShortcut b in ShortcutFinder.Scan(CancellationToken.None)) Console.WriteLine(b.Location + "  |  " + b.Name + "  ->  " + b.Target); return 0;
+                    case "report": Console.WriteLine(SystemReport.Build(null)); return 0;
                     case "wait": Thread.Sleep(1000 * (args.Length > 1 ? int.Parse(args[1]) : 30)); return 0; // a harmless stand-in process for the self-tests
                     case "power": foreach (PowerPlan p in Maintenance.PowerPlans()) Console.WriteLine((p.Active ? "* " : "  ") + p.Name + "  " + p.Guid); return 0;
                     default:
@@ -41,6 +51,7 @@ namespace TuneForge.Cli
                         Console.WriteLine("  selftest [--with-recycle]   run engine self-tests in a sandbox");
                         Console.WriteLine("  sysinfo | scan | health | startup | apps [--store] | leftovers <name>");
                         Console.WriteLine("  drivers | driver-updates | winget | power | boost");
+                        Console.WriteLine("  duplicates [folder] | emptyfolders [folder] | shortcuts | report");
                         Console.WriteLine("All commands except selftest are read-only.");
                         return 0;
                 }

@@ -303,6 +303,42 @@ namespace TuneForge.Core
         }
 
         /// <summary>
+        /// The empty-folder finder lets the user send one of their OWN folders to the Recycle Bin. Same
+        /// rule as for a personal file, plus: never a folder Windows or an app relies on by name (the
+        /// profile, Documents, Desktop, AppData, a Start Menu), never one that holds such a folder,
+        /// never a hidden, system or dot-named folder (.git, .ssh), and never one reached through a link.
+        /// Whether it is really empty is the caller's check.
+        /// </summary>
+        public static bool CanRecycleUserFolder(string path)
+        {
+            Init();
+            string p = Norm(path);
+            if (p.Length == 0 || Depth(p) < 1) return false;
+            if (IsExactProtected(p) || ContainsProtected(p)) return false;
+            if (SameOrUnder(p, _win) || SameOrUnder(p, _pf) || SameOrUnder(p, _pf86) || SameOrUnder(p, _programData)) return false;
+            if (SameOrUnder(p, _users) && !IsUnder(p, _profile)) return false;                 // other users, Public, Default, the profile itself
+            if (SameOrUnder(p, Path.Combine(_profile, "AppData"))) return false;
+            string[] parts = p.Split('\\');
+            for (int i = 1; i < parts.Length; i++)
+            {
+                string part = parts[i];
+                if (part.StartsWith(".") || part.StartsWith("$") || part.Equals("System Volume Information", StringComparison.OrdinalIgnoreCase)) return false;
+            }
+            try
+            {
+                DirectoryInfo di = new DirectoryInfo(p);
+                if (!di.Exists || IsReparsePoint(di)) return false;
+                if ((di.Attributes & (FileAttributes.System | FileAttributes.Hidden)) != 0) return false;
+                for (DirectoryInfo d = di.Parent; d != null && d.Parent != null; d = d.Parent)
+                {
+                    if (IsHiddenSystemFolder(d)) return false;
+                }
+            }
+            catch { return false; }
+            return ResolvesToItself(p);
+        }
+
+        /// <summary>
         /// True when no junction or symbolic link is involved anywhere in the path: Windows resolves
         /// it to exactly the same location. Used to refuse redirected folders outright.
         /// </summary>

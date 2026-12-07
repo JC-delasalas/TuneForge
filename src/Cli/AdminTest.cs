@@ -59,6 +59,8 @@ namespace TuneForge.Cli
                 Step("DISM component store check", DismCheck);
                 Step("Component store health check (as shown in the app)", ComponentStoreCheck);
                 Step("Boost as administrator: power mode and one paused service, started and ended", delegate { BoostElevated(scratch); });
+                Step("File tools as administrator (throw-away shortcut and files)", delegate { FileToolsElevated(scratch); });
+                Step("Drive check (chkdsk C: /scan, read-only)", DriveCheck);
                 Step("Driver export (one driver, to a throw-away folder)", delegate { DriverExport(scratch); });
                 Step("Windows Update driver search", DriverSearch);
                 Step("All-users install and uninstall (test folder)", delegate { InstallRoundTrip(setupExe); });
@@ -94,6 +96,62 @@ namespace TuneForge.Cli
             try { body(); }
             catch (Exception ex) { Fail(name, ex.GetType().Name + ": " + ex.Message); }
             Line("   (" + sw.ElapsedMilliseconds + " ms)");
+        }
+
+        /// <summary>
+        /// What the file tools do differently as administrator: a broken shortcut that every account
+        /// sees can be removed (a throw-away one made here), and everything that works on the user's
+        /// own files by path is refused.
+        /// </summary>
+        static void FileToolsElevated(string scratch)
+        {
+            string programs = Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms);
+            string lnk = Path.Combine(programs, "TuneForge walkthrough " + Guid.NewGuid().ToString("N").Substring(0, 6) + ".lnk");
+            try
+            {
+                dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
+                dynamic sc = shell.CreateShortcut(lnk);
+                sc.TargetPath = Path.Combine(scratch, "program-that-is-gone.exe");
+                sc.Save();
+                List<BrokenShortcut> found = ShortcutFinder.Scan(CancellationToken.None);
+                BrokenShortcut mine = found.Find(delegate(BrokenShortcut b) { return string.Equals(b.Path, lnk, StringComparison.OrdinalIgnoreCase); });
+                Check(mine != null && mine.AllUsers, "A broken all-users Start menu shortcut is found", found.Count + " broken shortcuts in total");
+                List<string> pick = new List<string>();
+                pick.Add(lnk);
+                pick.Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"));
+                ShortcutRemoveResult r = ShortcutFinder.Remove(pick);
+                Check(r.Removed == 1 && !File.Exists(lnk) && r.Refused.Count == 1, "It is removed, and a file that is not a shortcut in those folders is refused", "");
+            }
+            finally { try { if (File.Exists(lnk)) File.Delete(lnk); } catch { } }
+
+            // The user's own files are handled in standard mode only.
+            string profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            string home = Path.Combine(profile, "tuneforge-walkthrough-" + Guid.NewGuid().ToString("N").Substring(0, 6));
+            try
+            {
+                Directory.CreateDirectory(Path.Combine(home, "empty"));
+                File.WriteAllText(Path.Combine(home, "a.txt"), new string('x', 5000));
+                File.WriteAllText(Path.Combine(home, "b.txt"), new string('x', 5000));
+                List<DuplicateGroup> groups = DuplicateFinder.Scan(home, 1000, CancellationToken.None, null);
+                List<string> one = new List<string>();
+                one.Add(Path.Combine(home, "b.txt"));
+                Check(groups.Count == 1 && DuplicateFinder.Recycle(groups, one).Moved == 0 && File.Exists(one[0]), "A duplicate in the user's folder is not removed while elevated", "");
+                List<string> folder = new List<string>();
+                folder.Add(Path.Combine(home, "empty"));
+                Check(EmptyFolderFinder.Recycle(folder).Moved == 0 && Directory.Exists(folder[0]), "An empty folder in the user's folder is not removed while elevated", "");
+                long size; string why;
+                Check(!Shredder.Shred(Path.Combine(home, "a.txt"), out size, out why) && File.Exists(Path.Combine(home, "a.txt")), "The shredder refuses while elevated", why);
+            }
+            finally { try { Directory.Delete(home, true); } catch { } }
+        }
+
+        static void DriveCheck()
+        {
+            int lines = 0;
+            string last = "";
+            ProcessResult r = Maintenance.CheckDrive("C:", delegate(string line) { if (!string.IsNullOrWhiteSpace(line)) { lines++; last = line.Trim(); } }, CancellationToken.None);
+            Check(r.Started && !r.TimedOut && lines > 3, "chkdsk /scan runs and reports", "exit code " + r.ExitCode + ", " + lines + " lines; last: " + last);
+            Check(r.ExitCode == 0 || r.ExitCode == 1 || r.ExitCode == 2 || r.ExitCode == 3, "It ends with one of chkdsk's documented results", r.ExitCode == 0 ? "no errors found" : "code " + r.ExitCode + ": read the output in the app's Tools page");
         }
 
         static bool ServiceRunning(string name)

@@ -1,0 +1,81 @@
+<UserControl x:Class="TuneForge.App.Pages.ShredderPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+        <StackPanel Margin="30,24,24,24">
+            <TextBlock Text="Shredder" Style="{StaticResource H1}"/>
+            <TextBlock Style="{StaticResource Dim}" FontSize="13" Margin="0,4,0,0" MaxWidth="680" HorizontalAlignment="Left"
+                       Text="Deletes a file so that recovery tools cannot bring it back: its contents are overwritten with random data first. There is no Recycle Bin and no undo. Only your own personal files are accepted."/>
+
+            <Border x:Name="Notice" Style="{StaticResource CardBox}" Margin="0,16,0,0" Padding="18,13" BorderBrush="{StaticResource Warn}" Visibility="Collapsed">
+                <TextBlock Style="{StaticResource Body}" Text="Shredding works in standard mode only. Close TuneForge and start it normally (not as administrator)."/>
+            </Border>
+
+            <!-- Add files -->
+            <Border Style="{StaticResource CardBox}" Margin="0,16,0,0">
+                <StackPanel>
+                    <TextBlock Text="Files to shred" Style="{StaticResource H2}"/>
+                    <Grid Margin="0,12,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBox x:Name="PathBox" Style="{StaticResource Input}" Tag="Paste the full path of a file, or choose Browse" KeyDown="OnPathKeyDown"/>
+                        <Button Grid.Column="1" Style="{StaticResource Btn}" Content="Browse…" Margin="8,0,0,0" Click="OnBrowseClick"/>
+                        <Button x:Name="AddButton" Grid.Column="2" Style="{StaticResource BtnPrimary}" Content="Add" Margin="8,0,0,0" Click="OnAddClick"/>
+                    </Grid>
+                    <TextBlock x:Name="EmptyText" Style="{StaticResource Dim}" Margin="0,12,0,0" Text="No files chosen yet."/>
+                    <ItemsControl x:Name="FileList" Margin="0,8,0,0">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Background="{StaticResource CardAlt}" CornerRadius="8" Padding="12,8" Margin="0,4,0,0">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition/>
+                                            <ColumnDefinition Width="90"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="13" TextTrimming="CharacterEllipsis"/>
+                                            <TextBlock Text="{Binding Folder}" Style="{StaticResource Dim}" FontSize="11.5" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip="{Binding Path}"/>
+                                        </StackPanel>
+                                        <TextBlock Grid.Column="1" Text="{Binding SizeText}" FontWeight="SemiBold" FontSize="13" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                        <Button Grid.Column="2" Style="{StaticResource BtnGhost}" Content="Take off the list" FontSize="12" Margin="10,0,0,0" Tag="{Binding Path}" Click="OnTakeOffClick"/>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <Grid Margin="0,14,0,0">
+                        <TextBlock x:Name="Status" Style="{StaticResource Dim}" VerticalAlignment="Center" Margin="0,0,180,0"/>
+                        <Button x:Name="ShredButton" Style="{StaticResource BtnDanger}" Content="Shred" HorizontalAlignment="Right" IsEnabled="False" Click="OnShredClick"/>
+                    </Grid>
+                    <ProgressBar x:Name="Busy" IsIndeterminate="True" Height="3" Margin="0,10,0,0" Visibility="Hidden"/>
+                    <ItemsControl x:Name="Refusals" Margin="0,6,0,0">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding}" Style="{StaticResource Body}" FontSize="12.5" Foreground="{StaticResource Warn}" Margin="0,3,0,0"/>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+
+            <!-- Honest limits -->
+            <Border Style="{StaticResource CardBox}" Margin="0,12,0,0">
+                <StackPanel>
+                    <TextBlock Text="What shredding can and cannot do" Style="{StaticResource H2}"/>
+                    <TextBlock Style="{StaticResource Dim}" FontSize="12" Margin="0,6,0,0" LineHeight="18"
+                               Text="It does stop ordinary recovery tools: the place on the drive where the file was now holds random data."/>
+                    <TextBlock Style="{StaticResource Dim}" FontSize="12" Margin="0,6,0,0" LineHeight="18"
+                               Text="It does not reach other copies. If the file was synced to OneDrive or another cloud, backed up, kept by File History, or attached to an email, those copies still exist."/>
+                    <TextBlock Style="{StaticResource Dim}" FontSize="12" Margin="0,6,0,0" LineHeight="18"
+                               Text="On an SSD (most PCs today) the drive itself can hold older versions of the data in cells it has not reused yet. No software can reach those, including recovery tools, but a laboratory could. For a drive you are selling or giving away, use the manufacturer's secure erase or reset the PC with the clean-the-drive option instead."/>
+                    <TextBlock Style="{StaticResource Dim}" FontSize="12" Margin="0,6,0,0" LineHeight="18"
+                               Text="Refused on purpose: files that belong to Windows, a program or app data; files reached through a link; files that also exist under a second name; cloud-only files; and files Windows keeps compressed or encrypted, because overwriting those would not land on the stored data."/>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

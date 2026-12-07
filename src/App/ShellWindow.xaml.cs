@@ -31,6 +31,12 @@ namespace TuneForge.App
         TaskCompletionSource<bool> _dialog;
         DispatcherTimer _toastTimer;
 
+        /// <summary>
+        /// A folder given on the command line ("--folder C:\some\place"): the Duplicates and Empty folders
+        /// tools start with it chosen as the place to look. Null when none was given.
+        /// </summary>
+        public string StartFolder { get; private set; }
+
         /// <summary>True when started for an automated screenshot: pages run their main scan on their own.</summary>
         public bool AutoRun { get; private set; }
 
@@ -40,13 +46,16 @@ namespace TuneForge.App
             _shotPath = shotPath;
             AutoRun = shotPath != null;
             for (int i = 0; i < args.Length - 1; i++)
+            {
                 if (args[i] == "--delay") int.TryParse(args[i + 1], out _shotDelay);
+                if (args[i] == "--folder" && System.IO.Directory.Exists(args[i + 1])) StartFolder = System.IO.Path.GetFullPath(args[i + 1]);
+            }
 
             VersionText.Text = "VERSION " + AppInfo.Version;
             Add("dashboard", "Dashboard", "");
             Add("boost", "Boost", "");
             Add("cleaner", "Cleaner", "");
-            Add("large", "Large files", "");
+            Add("large", "File tools","");
             Add("health", "Health check", "");
             Add("startup", "Startup apps", "");
             Add("apps", "Uninstaller", "");
@@ -83,8 +92,12 @@ namespace TuneForge.App
         // ---------------- Navigation ----------------
         public string CurrentPage { get; private set; }
 
+        string _pendingTab;
+
         public void Navigate(string key)
         {
+            // "duplicates", "shredder" and so on are tabs of the File tools page.
+            if (Pages.FilesPage.IsTab(key)) { _pendingTab = key; key = "large"; }
             NavEntry entry = _nav.Find(delegate(NavEntry n) { return n.Key == key; });
             if (entry == null) entry = _nav[0];
             if (!ReferenceEquals(Nav.SelectedItem, entry)) { Nav.SelectedItem = entry; return; } // SelectionChanged re-enters
@@ -98,6 +111,10 @@ namespace TuneForge.App
             PageHost.Content = page;
             page.Opacity = 0;
             page.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(160)));
+            Pages.FilesPage files = page as Pages.FilesPage;
+            string tab = _pendingTab;
+            _pendingTab = null;
+            if (files != null && tab != null) { files.Show(tab); return; } // Show also tells the tool it is on screen
             IPage ip = page as IPage;
             if (ip != null) ip.OnShown();
         }
@@ -114,7 +131,7 @@ namespace TuneForge.App
                 case "drivers": return new Pages.DriversPage();
                 case "updates": return new Pages.UpdatesPage();
                 case "tools": return new Pages.ToolsPage();
-                case "large": return new Pages.LargeFilesPage();
+                case "large": return new Pages.FilesPage();
                 case "settings": return new Pages.SettingsPage();
             }
             return new Pages.DashboardPage();

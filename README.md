@@ -1,7 +1,8 @@
 ﻿# TuneForge
 
-A personal Windows 11 maintenance app: disk cleanup, system health checks, a game and performance
-boost, startup manager, uninstaller with leftover cleanup, software updates and driver updates.
+A personal Windows 11 maintenance app: disk cleanup, file tools (large files, duplicates, empty
+folders, broken shortcuts, shredder), system health checks, a game and performance boost, startup
+manager, uninstaller with leftover cleanup, software updates and driver updates.
 Built as a clean replacement for IObit Advanced SystemCare, IObit Uninstaller and Driver Booster.
 
 - **No third-party code.** Every line was written for this app. It depends only on parts of
@@ -10,7 +11,7 @@ Built as a clean replacement for IObit Advanced SystemCare, IObit Uninstaller an
   sources are in [docs/research-and-design.md](docs/research-and-design.md).
 - **No telemetry, no account, no background service.** The only network use is Windows Update
   and winget, when you ask for them.
-- **Small.** The installer is about 300 KB; the installed app is under 1 MB.
+- **Small.** The installer is about 340 KB; the installed app is under 1 MB.
 
 ## Install
 
@@ -39,13 +40,13 @@ driver installs, all-users startup entries) offer to restart the app as administ
 | Dashboard | Health score from real checks, reclaimable space, startup count, pending updates, live CPU and memory. Read-only. |
 | Boost | For games and heavy apps. Start a boost: Windows' power mode goes to Best performance, the background apps you ticked are closed (politely; one that asks about unsaved work is left open), and optionally a few Windows services are paused. End it and the power mode and services go back. It checks whether Windows really followed the power mode and tells you when it did not. Also Windows' own gaming switches (Game Mode, background recording) and the graphics card each game uses. No memory "cleaner" and no registry tweaks. |
 | Cleaner | Temp files, Windows Update and Delivery Optimization caches, error reports, crash dumps, browser caches (never cookies, history or passwords), app caches, shader caches, developer caches (npm, pnpm, Yarn, pip, NuGet), Recycle Bin. You review sizes first. |
-| Large files | Lists your biggest personal files (downloads, disk images, recordings). Windows, programs and app data are never listed. Removal is per file, confirmed, and goes to the Recycle Bin. |
+| File tools | Five tools for your personal files; Windows, programs and app data are never listed. **Large files**: your biggest files. **Duplicates**: exact copies, compared byte for byte; at least one copy always stays. **Empty folders**: folders with no file in them (never hidden ones or .git and the like). **Broken shortcuts**: Desktop and Start menu shortcuts whose target is gone. Those four remove to the Recycle Bin after you tick and confirm. **Shredder**: overwrites a file with random data and deletes it for good, with its limits spelled out. |
 | Health check | Disk space, SMART drive health, memory, uptime, pending restart, Windows Update recency, antivirus, firewall, battery wear, problem devices, crash history, System Restore. Plus DISM and SFC integrity checks and repair. |
 | Startup apps | Registry Run entries, Startup folders, Store-app startup tasks and logon scheduled tasks. Disables them the way Task Manager does; never deletes. |
 | Uninstaller | Runs the app's own uninstaller (tick several to uninstall them one after another), then finds leftover folders and registry keys with a confidence rating. Files go to the Recycle Bin; registry keys are backed up to a `.reg` file first. |
 | Drivers | Installed driver inventory, problem devices, driver updates **from Windows Update only**, restore point before install, full driver backup, links to the official MSI / NVIDIA / Intel tools. |
 | Software updates | Lists and installs app updates through winget. |
-| Tools | Restore point, Windows component cleanup, drive optimize, DNS flush, power plan, optional weekly cleanup, Windows tool shortcuts, activity history. |
+| Tools | Restore point, Windows component cleanup, drive optimize, drive error check (chkdsk /scan), DNS flush, system report to a text file, power plan, shutdown timer, optional weekly cleanup, Windows tool shortcuts, activity history. |
 | Settings | A never-clean list of folders and files, and how old a temp file must be (one day minimum). Settings can only make cleaning more careful. |
 
 Everything the app changes is recorded under Tools > Activity history
@@ -69,7 +70,7 @@ These rules are covered by the self-tests (`tfcli.exe selftest`), which run in a
 
 ### What has been tested
 
-- 173 engine self-tests in a sandbox, including the attack cases two security reviews raised.
+- 211 engine self-tests in a sandbox, including the attack cases two security reviews raised.
 - An administrator walkthrough (27 checks) covering elevated deletion on a Windows folder, the
   all-users startup toggle, restore points, DISM, drive health counters, driver export and a
   Program Files install and uninstall.
@@ -87,8 +88,15 @@ These rules are covered by the self-tests (`tfcli.exe selftest`), which run in a
   its efficiency mode whatever the setting says, most likely because the laptop maker's performance
   software decides it. The Boost page detects this and says so instead of claiming a speed-up. On
   such a PC the performance profile has to be chosen in the maker's app (MSI Center here).
-- Not yet run: cleaning real system-wide files, installing a driver update, a full driver backup,
-  and uninstalling a real app. Treat the first use of each as a test.
+- The File tools and the new Tools items, operated the same way on throw-away files: duplicates
+  found and the extra copies recycled (ticking every copy is refused), empty folders recycled, a
+  broken Start menu shortcut removed while a real one was left alone, two files shredded, a shutdown
+  timer set and cancelled, a system report saved. Not yet run: the drive check and removing an
+  all-users shortcut (both need administrator), and these tools on your real files.
+- The uninstaller has been used for real: the activity history shows three iTop programs removed on
+  2026-12-06, and they are gone from the installed-programs list.
+- Not yet run: cleaning real system-wide files, installing a driver update and a full driver backup.
+  Treat the first use of each as a test.
 
 While running as administrator the app deliberately does less: no per-user uninstallers, no winget,
 no Store apps, no settings changes, and leftovers or large files in your own folders are handled in

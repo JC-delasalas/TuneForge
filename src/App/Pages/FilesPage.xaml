@@ -1,0 +1,19 @@
+<UserControl x:Class="TuneForge.App.Pages.FilesPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition/>
+        </Grid.RowDefinitions>
+        <!-- One tool at a time; each keeps its own results while you look at another. -->
+        <StackPanel Orientation="Horizontal" Margin="30,18,24,0">
+            <RadioButton x:Name="TabLarge" GroupName="filetool" Style="{StaticResource Chip}" Content="Large files" Tag="large" Checked="OnTabChecked"/>
+            <RadioButton x:Name="TabDuplicates" GroupName="filetool" Style="{StaticResource Chip}" Content="Duplicates" Tag="duplicates" Checked="OnTabChecked"/>
+            <RadioButton x:Name="TabEmpty" GroupName="filetool" Style="{StaticResource Chip}" Content="Empty folders" Tag="emptyfolders" Checked="OnTabChecked"/>
+            <RadioButton x:Name="TabShortcuts" GroupName="filetool" Style="{StaticResource Chip}" Content="Broken shortcuts" Tag="shortcuts" Checked="OnTabChecked"/>
+            <RadioButton x:Name="TabShredder" GroupName="filetool" Style="{StaticResource Chip}" Content="Shredder" Tag="shredder" Checked="OnTabChecked"/>
+        </StackPanel>
+        <ContentControl x:Name="Host" Grid.Row="1" Focusable="False" Margin="0,-6,0,0"/>
+    </Grid>
+</UserControl>

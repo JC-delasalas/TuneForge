@@ -152,6 +152,61 @@ namespace TuneForge.Core
         }
 
         /// <summary>
+        /// What a file physically is, as "volume:index", plus how many names (hard links) it has. Two
+        /// paths with the same identity are one file, not two copies. Null when it cannot be opened.
+        /// </summary>
+        public static string FileIdentity(string path, out int links)
+        {
+            links = 0;
+            try
+            {
+                using (Microsoft.Win32.SafeHandles.SafeFileHandle h = CreateFileW(path, FILE_READ_ATTRIBUTES, SHARE_ALL, IntPtr.Zero, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS, IntPtr.Zero))
+                {
+                    if (h.IsInvalid) return null;
+                    BY_HANDLE_FILE_INFORMATION info;
+                    if (!GetFileInformationByHandle(h, out info)) return null;
+                    links = (int)info.nNumberOfLinks;
+                    return info.dwVolumeSerialNumber + ":" + info.nFileIndexHigh + ":" + info.nFileIndexLow;
+                }
+            }
+            catch { return null; }
+        }
+
+        const uint GENERIC_WRITE = 0x40000000, FILE_FLAG_WRITE_THROUGH = 0x80000000;
+        const uint ATTR_SPARSE = 0x200, ATTR_COMPRESSED = 0x800, ATTR_OFFLINE = 0x1000, ATTR_ENCRYPTED = 0x4000, ATTR_RECALL_OPEN = 0x40000, ATTR_RECALL_DATA = 0x400000;
+
+        /// <summary>
+        /// Opens one file for overwriting its contents in place, with nobody else allowed to have it
+        /// open. Refuses anything where overwriting would not reach the stored data, or would reach
+        /// something else: a link, a file with a second name, and compressed, sparse, encrypted or
+        /// cloud-only files (Windows writes those somewhere new instead of over the old data).
+        /// The caller owns the returned handle. Null with a reason when refused.
+        /// </summary>
+        public static Microsoft.Win32.SafeHandles.SafeFileHandle OpenForOverwrite(string path, Func<string, bool> finalPathAllowed, out long size, out string refusal)
+        {
+            size = 0; refusal = null;
+            Microsoft.Win32.SafeHandles.SafeFileHandle h = CreateFileW(path, GENERIC_WRITE | DELETE | FILE_READ_ATTRIBUTES, 0, IntPtr.Zero, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_WRITE_THROUGH, IntPtr.Zero);
+            if (h.IsInvalid)
+            {
+                int err = Marshal.GetLastWin32Error();
+                h.Dispose();
+                refusal = err == 32 ? "it is open in another program" : (err == 5 ? "access was denied" : "it could not be opened (error " + err + ")");
+                return null;
+            }
+            BY_HANDLE_FILE_INFORMATION info;
+            string final = null;
+            if (!GetFileInformationByHandle(h, out info)) refusal = "its details could not be read";
+            else if ((info.dwFileAttributes & (ATTR_REPARSE | ATTR_DIRECTORY)) != 0) refusal = "it is a link or a folder";
+            else if (info.nNumberOfLinks > 1) refusal = "the same file also exists under another name (a hard link)";
+            else if ((info.dwFileAttributes & (ATTR_OFFLINE | ATTR_RECALL_OPEN | ATTR_RECALL_DATA)) != 0) refusal = "it is stored in the cloud, not on this PC";
+            else if ((info.dwFileAttributes & (ATTR_COMPRESSED | ATTR_SPARSE | ATTR_ENCRYPTED)) != 0) refusal = "it is compressed, sparse or encrypted by Windows, so overwriting would not reach the stored data";
+            else if ((final = FinalPath(h)) == null || finalPathAllowed == null || !finalPathAllowed(final)) refusal = "its real location is not one TuneForge may change";
+            if (refusal != null) { h.Dispose(); return null; }
+            size = ((long)info.nFileSizeHigh << 32) | info.nFileSizeLow;
+            return h;
+        }
+
+        /// <summary>
         /// The real location of a path after Windows resolves every junction and symbolic link in it,
         /// or null if it cannot be opened.
         /// </summary>
