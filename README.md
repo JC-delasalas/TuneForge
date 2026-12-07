@@ -83,9 +83,9 @@ These rules are covered by the self-tests (`tfcli.exe selftest`), which run in a
 - The Boost page, operated through Windows' accessibility interface in standard mode: boosts started
   and ended with the real power mode, stand-in apps closed, left open and reopened, the gaming
   switches and the graphics-card choice. As administrator (2026-12-08): the boost started and ended
-  and the power mode was put back, but pausing a service failed with an internal error. That bug is
-  fixed in the code; the fix has not been re-run as administrator yet. Not yet run: a boost around a
-  real game, and closing your real apps.
+  and the power mode was put back, but pausing a service failed with an internal error. After the
+  fix the same test passed in full: Windows Search was paused for the boost and started again when
+  it ended. Not yet run: a boost around a real game, and closing your real apps.
 - On the PC this was built on, switching Windows' power mode has no effect: Windows keeps running in
   its efficiency mode whatever the setting says, most likely because the laptop maker's performance
   software decides it. The Boost page detects this and says so instead of claiming a speed-up. On

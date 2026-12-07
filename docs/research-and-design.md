@@ -294,12 +294,13 @@ and put back, and Windows Search was running afterwards. Two checks failed for o
 the service threw "Cannot access a disposed object". `BoostServices.Stop` disposed the list of
 dependent services after checking them, and the framework's own `Stop()` walks that same cached
 list again. The boost reported the failure honestly and nothing was left changed. Fixed by keeping
-the list alive until the stop has finished. The fix builds and passes the self-tests, which cannot
-reach this code (it needs administrator rights); it has not been re-run as administrator, because
-the Windows prompt for the re-run was not answered.
+the list alive until the stop has finished. The self-tests cannot reach this code (it needs
+administrator rights), so the administrator test was run again with the fix the same night: all 8
+checks passed. Windows Search was stopped during the boost, the record listed it, and it was
+started again when the boost ended.
 
-Not verified: the service pause after that fix, a boost around a real game with measured frame
-rates, closing real apps, and the file picker of "Add a game".
+Not verified: a boost around a real game with measured frame rates, closing real apps, and the file
+picker of "Add a game".
 
 ### 2.4.5 The rest of the Advanced SystemCare toolbox
 
