@@ -108,6 +108,7 @@ namespace TuneForge.Core.Hardware
         public List<HwSection> MemorySections()
         {
             MemoryInfo m = Memory;
+            ModuleDetail[] details = DetailsBySlot();
             List<HwSection> l = new List<HwSection>();
             HwSection g = new HwSection("Memory overall");
             g.Add("Installed", MemorySize(m.Installed));
@@ -120,6 +121,7 @@ namespace TuneForge.Core.Hardware
             g.Add("Slots", m.Slots > 0 && !m.Soldered ? m.Used + " of " + m.Slots + " used" : null);
             g.Add("Board supports up to", m.BoardMaximum > 0 ? MemorySize(m.BoardMaximum) : null, "As stated by the firmware. The maker's web page has the final word.");
             l.Add(g);
+            AddTimings(l);
             for (int i = 0; i < m.Modules.Count; i++)
             {
                 MemoryModule x = m.Modules[i];
@@ -134,11 +136,67 @@ namespace TuneForge.Core.Hardware
                 s.Add("Voltage", x.Millivolts > 0 ? (x.Millivolts / 1000.0).ToString("0.0##", Inv) + " V" : null);
                 s.Add("Ranks", x.Ranks > 0 ? x.Ranks.ToString() : null, "How many sets of chips the module presents.");
                 s.Add("Error correction", x.TotalWidth > 0 ? (x.Ecc ? "ECC" : "None") : null);
+                ModuleDetail more = details[i];
+                if (more != null)
+                {
+                    s.Add("Memory chips", more.ChipMaker, "Who made the chips on the module. It is often another company than the module's maker.");
+                    s.Add("Made", more.Made);
+                }
                 s.Add("Firmware name", x.Slot);
                 s.Add("Serial number", x.Serial, null, true);
                 l.Add(s);
             }
             return l;
+        }
+
+        /// <summary>The imported details for each slot, null where there are none. Alike modules are taken in order.</summary>
+        ModuleDetail[] DetailsBySlot()
+        {
+            ModuleDetail[] by = new ModuleDetail[Memory.Modules.Count];
+            if (Memory.Timings == null) return by;
+            List<ModuleDetail> left = new List<ModuleDetail>(Memory.Timings.Modules);
+            for (int i = 0; i < by.Length; i++)
+            {
+                by[i] = left.Find(delegate(ModuleDetail d) { return MemoryTimings.Fits(d, Memory.Modules[i]); });
+                if (by[i] != null) left.Remove(by[i]);
+            }
+            return by;
+        }
+
+        /// <summary>The timings in use, then the speeds the modules offer. Modules with the same speeds share one list.</summary>
+        void AddTimings(List<HwSection> l)
+        {
+            MemoryTimings t = Memory.Timings;
+            if (t == null) return;
+            HwSection s = new HwSection("Timings in use");
+            s.Add("CAS latency (CL)", t.Cl > 0 ? t.Cl.ToString("0.#", Inv) : null, "Clock cycles from asking for data to getting it. Lower is quicker at the same speed.");
+            s.Add("tRCD", t.Trcd > 0 ? t.Trcd.ToString() : null, "Cycles to open a row before reading from it.");
+            s.Add("tRP", t.Trp > 0 ? t.Trp.ToString() : null, "Cycles to close a row before opening another.");
+            s.Add("tRAS", t.Tras > 0 ? t.Tras.ToString() : null, "Cycles a row stays open at least.");
+            s.Add("tRC", t.Trc > 0 ? t.Trc.ToString() : null, "Cycles between opening two rows of the same bank.");
+            s.Add("tRFC", t.Trfc > 0 ? t.Trfc.ToString() : null, "Cycles one refresh takes.");
+            s.Add("Command rate", t.CommandRate.Length > 0 ? t.CommandRate : null, "1T sends commands every cycle, 2T every second one.");
+            s.Add("Real delay", t.DelayNs > 0 ? t.DelayNs.ToString("0.0", Inv) + " ns" : null, "CL divided by the clock. Use this to compare kits of different speeds: lower is better.");
+            s.Add("Source", "CPU-Z report, " + t.When.ToString("d MMMM yyyy", Inv));
+            l.Add(s);
+
+            List<string> seen = new List<string>();
+            foreach (ModuleDetail d in t.Modules)
+            {
+                HwSection p = new HwSection("Speeds the modules offer");
+                List<MemoryProfile> order = d.Profiles.FindAll(delegate(MemoryProfile x) { return x.Faster; }), plain = d.Profiles.FindAll(delegate(MemoryProfile x) { return !x.Faster; });
+                if (d.Profiles.Count > 0 && order.Count == 0) p.Add("XMP or EXPO", "None", "Faster settings the maker tested. They are turned on in the BIOS.");
+                plain.Sort(delegate(MemoryProfile a, MemoryProfile b) { return b.ClockMhz.CompareTo(a.ClockMhz); });
+                order.AddRange(plain.GetRange(0, Math.Min(4, plain.Count)));      // the slower standard speeds are of no use to anyone
+                foreach (MemoryProfile x in order)
+                    p.Add(x.Kind + " " + x.Speed.ToString("N0", Inv) + " MT/s", x.Timings + (x.Volts > 0 ? " at " + x.Volts.ToString("0.0##", Inv) + " V" : ""), "In order: CL, tRCD, tRP, tRAS, tRC.");
+                StringBuilder key = new StringBuilder();
+                foreach (HwField f in p.Fields) key.Append(f.Label).Append(f.Value).Append(';');
+                if (p.Fields.Count == 0 || seen.Contains(key.ToString())) continue;
+                seen.Add(key.ToString());
+                if (seen.Count > 1) p.Title = "Speeds of " + (d.PartNumber.Length > 0 ? d.PartNumber : "another module");
+                l.Add(p);
+            }
         }
 
         /// <summary>Bytes one channel moves per transfer: 8, or 4 for the 32-bit channels of DDR5 and LPDDR when listed that way.</summary>
@@ -302,8 +360,11 @@ namespace TuneForge.Core.Hardware
                 if (m.Channels == 1 && free > 0) l.Add(A("memory", HealthStatus.Warning, "Memory runs in single channel", "A second, matching module (" + kind + ") would double the memory bandwidth. " + Fmt.Count(free, "slot is", "slots are") + " free." + max));
                 else if (free > 0) l.Add(A("memory", HealthStatus.Info, Fmt.Count(free, "memory slot") + " free", "You can add a " + kind + " module without removing anything." + max));
                 else if (m.BoardMaximum > m.Installed) l.Add(A("memory", HealthStatus.Info, "All memory slots are in use", "For more memory you replace modules rather than add them. Look for " + kind + " modules." + max));
+                MemoryProfile extra = m.Timings != null ? m.Timings.FastestExtra : null;
+                bool unused = extra != null && m.Speed > 0 && extra.Speed > m.Speed * 1.03;
+                if (unused) l.Add(A("memory", HealthStatus.Warning, "A faster memory profile is not in use", "The modules offer " + extra.Kind + " at " + extra.Speed.ToString("N0", Inv) + " MT/s and run at " + m.Speed.ToString("N0", Inv) + ". Turn on " + extra.Kind + " in the BIOS, then run the stability test. Not every processor and board manages it, and many laptops do not offer the setting."));
                 foreach (MemoryModule x in m.Modules)
-                    if (!x.Empty && x.RatedSpeed > 0 && x.RunningSpeed > 0 && x.RunningSpeed < x.RatedSpeed * 0.97)
+                    if (!unused && !x.Empty && x.RatedSpeed > 0 && x.RunningSpeed > 0 && x.RunningSpeed < x.RatedSpeed * 0.97)
                     {
                         l.Add(A("memory", HealthStatus.Warning, "Memory runs below its rated speed", "It runs at " + x.RunningSpeed.ToString("N0", Inv) + " MT/s and is rated for " + x.RatedSpeed.ToString("N0", Inv) + ". The processor or board may set the limit. On a desktop, look for XMP or EXPO in the BIOS."));
                         break;

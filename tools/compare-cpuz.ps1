@@ -1,5 +1,5 @@
 # Compares TuneForge's hardware values with a report saved by CPU-Z, value by value. Reads both, changes nothing.
-#   1. In CPU-Z: Tools > Save report as .TXT  (or, as administrator: cpuz.exe -txt=report)
+#   1. In CPU-Z: Tools > Save Report (.TXT)  (or, as administrator: cpuz.exe -txt=report)
 #   2. .\tools\compare-cpuz.ps1 -Report C:\path\report.txt
 # Written for one Intel laptop with an NVIDIA card; lines that a PC lacks are skipped.
 param([Parameter(Mandatory)][string]$Report, [string]$BinDir)

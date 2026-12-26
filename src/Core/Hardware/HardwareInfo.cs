@@ -81,6 +81,8 @@ namespace TuneForge.Core.Hardware
         public long Installed, Usable, BoardMaximum;
         public int Slots, Channels;
         public string Type = "";
+        public MemoryTimings Timings;       // from a CPU-Z report the user imported; null when there is none for this memory
+        public bool TimingsOutdated;        // there is one, but the memory or BIOS changed after it
         public int Speed { get { int s = 0; foreach (MemoryModule m in Modules) if (!m.Empty && m.RunningSpeed > 0) s = s == 0 ? m.RunningSpeed : Math.Min(s, m.RunningSpeed); return s; } }
         public int Used { get { return Modules.FindAll(delegate(MemoryModule m) { return !m.Empty; }).Count; } }
         public bool Soldered { get { return Used > 0 && Modules.TrueForAll(delegate(MemoryModule m) { return m.Empty || m.Soldered; }); } }
@@ -124,7 +126,16 @@ namespace TuneForge.Core.Hardware
                 h.Part("Battery", delegate { h.Batteries = BatteryReader.Read(); }),
                 h.Part("Motherboard", delegate { h.ReadBoardAndDevices(sm); })
             });
+            h.UseTimings(HardwareHistory.Load().Timings);
             return h;
+        }
+
+        /// <summary>Shows imported timings only while the memory they were read from is still there, set up the same way.</summary>
+        public void UseTimings(MemoryTimings t)
+        {
+            bool fits = t != null && t.For == MemoryTimings.FingerOf(this);
+            Memory.Timings = fits ? t : null;
+            Memory.TimingsOutdated = t != null && !fits;
         }
 
         Task Part(string name, Action work)

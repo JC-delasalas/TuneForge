@@ -156,7 +156,7 @@ environment variables that a program running as the user can set. This affects e
 
 ### 2.4.2 What is and is not verified
 
-Verified without administrator rights: 270 engine self-tests (including the junction-swap,
+Verified without administrator rights: 285 engine self-tests (including the junction-swap,
 redirected-root, stale-scan, damaged-settings and hard-link cases), read-only scans of every module
 against the real system, the Windows Update driver search, the winget listing, every page of the
 interface, and a per-user install, run and uninstall of the installer.
@@ -384,10 +384,19 @@ a normal program may read, without administrator rights:
 | Screens | the screen's EDID block and the current display mode |
 | Live load, clocks, power | Windows' performance counters |
 
-**Not shown, on purpose.** CPU-Z also shows memory timings (CL and so on), XMP profiles, core
+**Not read, on purpose.** CPU-Z also reads memory timings (CL and so on), XMP profiles, core
 voltage and the processor's internal temperature. Those need a kernel driver. Drivers of that kind
 have repeatedly been abused by malware, and the rule for this app is no third-party binaries, so it
 goes without. The temperature shown is the board's, and is labelled so.
+
+**Memory timings from CPU-Z.** Timings and XMP rarely change, so the Memory tab can import them from a
+text report the user saved with CPU-Z. The report counts as untrusted text: size limit, only known
+lines, every value limited, serial numbers not kept. It must name this PC's processor, memory size
+and modules, or it is refused with the reason. The values are tied to the modules, the memory speed
+and the BIOS version; when one changes they are hidden and the page asks for a new report. A change
+of timings by hand in the BIOS at the same speed cannot be noticed, and the page says so. An XMP or
+EXPO profile that is faster than the current speed is pointed out. Voltage and temperature are not
+imported: a saved report only shows one moment.
 
 **Change tracking.** Each visit compares the parts with the last one (`hardware.json` in the data
 folder). It stores names and one-way fingerprints, never serial numbers. A kind of part that could
@@ -414,7 +423,7 @@ is what whole centimetres give.
 | Top speed for each number of busy cores, and of the efficient cores | yes | no, only the highest of all |
 | Core voltage, power limits, temperature inside the processor | yes | no, needs a driver |
 | Memory type, size, channels, speed, module maker and part number | yes | yes |
-| Memory timings, XMP/EXPO profiles, chip maker, week made | yes | no, needs a driver. Says when memory runs below its rated speed |
+| Memory timings, XMP/EXPO profiles, chip maker, week made | yes | after importing a report CPU-Z saved; it cannot read them itself. Points out an unused profile |
 | Board, chipset, BIOS | yes | yes, plus Secure Boot and TPM |
 | Graphics: cores, ROPs, base and boost clock, memory type, limits | yes, plus texture, ray tracing and tensor units | yes on NVIDIA, plus live load, temperature and power |
 | Built-in graphics: execution units, top clock | yes | no |
@@ -444,9 +453,11 @@ Mistakes found while testing, and fixed:
   them for 41% on a good run. Each thread now times itself. Checked against known background work:
   97% of the processor on a quiet PC, 76% with six busy threads next to it.
 
-Verified: 59 self-tests (decoders fed with hand-made and random data, advice, a simulated upgrade,
+Verified: 74 self-tests (decoders fed with hand-made and random data, advice, a simulated upgrade,
 readings against Windows' own). On this PC the graphics values match `nvidia-smi`. Five speed tests
-in a row stayed within 2% for all cores and 6% for one core. Only one real PC was available: AMD
+in a row stayed within 2% for all cores and 6% for one core. The import was run in the app with this PC's real report (CL 22, 22-22-22-52-74, no XMP) and with
+a wrong file. These modules have no XMP, so XMP and EXPO lines were tested only on a made-up report that
+uses the wording found in CPU-Z's program file. Only one real PC was available: AMD
 parts, desktops and a real part swap were checked with made-up data only.
 
 ### 2.5 Modules

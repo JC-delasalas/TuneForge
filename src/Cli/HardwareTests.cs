@@ -210,6 +210,82 @@ namespace TuneForge.Cli
             check(SpeedTest.FastCores(mixed) == 3 && SpeedTest.FastCores(HardwareInfo.Sample().Cpu.Topology) == 0, "the one-core test stays on the fast cores, and is left alone when all are alike");
         }
 
+        // ------------------------------------------------------------------ memory timings from a CPU-Z report
+        const string Ruler = "\n-------------------------------------------------------------------------\n\n";
+
+        /// <summary>A report in CPU-Z's layout for the made-up PC: one module with an XMP and an EXPO profile.</summary>
+        static string CpuzReport(HardwareInfo pc, string part, string xmp)
+        {
+            MemoryModule m = pc.Memory.Modules.Find(delegate(MemoryModule x) { return !x.Empty; });
+            long mb = m.Bytes / 1048576;
+            return "CPU-Z TXT Report" + Ruler + "Processors Information" + Ruler + "\tSpecification\t\t" + pc.Cpu.Specification + "\n\n"
+                + "Chipset" + Ruler + "Memory Type\t\t\tDDR5\nMemory Size\t\t\t" + mb / 1024 + " GBytes\nMemory Frequency\t\t2400.0 MHz (1:24)\nCAS# latency (CL)\t\t40.0\nRAS# to CAS# delay (tRCD)\t39\nRAS# Precharge (tRP)\t\t39\nCycle Time (tRAS)\t\t77\nBank Cycle Time (tRC)\t\t116\nRow Refresh Cycle Time (tRFC)\t708\nCommand Rate (CR)\t\t2T\n\n"
+                + "Memory SPD" + Ruler + "DIMM #\t\t\t\t1\n\tMemory type\t\tDDR5\n\tSDRAM Manufacturer (ID)\tSK Hynix (AD00)\n\tSize\t\t\t" + mb + " MBytes\n\tPart number\t\t" + part + "  \n\tSerial number\t\tSAMPLE-SERIAL\n\tManufacturing date\tWeek 07/Year 24\n"
+                + "JEDEC timings table\t\tCL-tRCD-tRP-tRAS-tRC @ frequency\n\tJEDEC #1\t\t22.0-22-22-45-67 @ 1375 MHz\n\tJEDEC #2\t\t40.0-39-39-77-116 @ 2400 MHz\n" + xmp + "\nDIMM #\t\t\t\t1\nSPD registers\t\n\t00\t23 11 0C 03\n\nMonitoring" + Ruler + "\tJEDEC #9\t\t1.0-1-1-1-1 @ 9999 MHz\n";
+        }
+
+        const string Xmp = "XMP timings table\t\tCL-tRCD-tRP-tRAS-tRC-CR @ frequency (voltage)\n\tXMP #1\t\t\t30.0-38-38-96-134-n.a @ 3000 MHz (1.350 Volts)\n\tEXPO #1\t\t\t36.0-38-38-96-134 @ 2800 MHz (1.250 Volts)\n";
+
+        static string Refusal(string report, HardwareInfo pc)
+        {
+            try { MemoryTimings.Parse(report, pc); return ""; }
+            catch (InvalidDataException ex) { return ex.Message; }
+        }
+
+        public static void Timings(string sandbox, Action<bool, string> check)
+        {
+            HardwareInfo pc = HardwareInfo.Sample();
+            MemoryModule only = pc.Memory.Modules.Find(delegate(MemoryModule x) { return !x.Empty; });
+            string good = CpuzReport(pc, only.PartNumber, Xmp);
+            MemoryTimings t = MemoryTimings.Parse(good.Replace("\n", "\r\n"), pc);
+            check(t.Cl == 40 && t.Trcd == 39 && t.Trp == 39 && t.Tras == 77 && t.Trc == 116 && t.Trfc == 708 && t.CommandRate == "2T" && Math.Abs(t.DelayNs - 16.67) < 0.01, "CPU-Z report: the timings in use are read");
+            check(t.Modules.Count == 1 && t.Modules[0].Profiles.Count == 4 && t.Modules[0].ChipMaker == "SK Hynix" && t.Modules[0].Made == "Week 7 of 2024", "CPU-Z report: module details, and nothing from outside its memory section");
+            MemoryProfile x1 = t.FastestExtra;
+            check(x1 != null && x1.Kind == "XMP" && x1.Speed == 6000 && x1.Timings == "30-38-38-96-134" && x1.Volts == 1.35, "CPU-Z report: XMP and EXPO profiles with their voltage");
+
+            pc.UseTimings(t);
+            string sheet = pc.FullText(true);
+            check(sheet.Contains("CAS latency (CL)") && sheet.Contains("30-38-38-96-134 at 1.35 V") && !pc.FullText(false).Contains("SAMPLE-SERIAL"), "imported timings appear in the sheet and the report");
+            check(Has(pc.Advice(), "faster memory profile is not in use") == (pc.Memory.Speed < 5800) && !(Has(pc.Advice(), "faster memory profile") && Has(pc.Advice(), "below its rated speed")), "an unused XMP profile is pointed out, once");
+
+            check(Refusal("<html><title>CPU-Z report</title>", pc).Contains("not a text report") && Refusal("", pc).Length > 0 && Refusal(null, pc).Length > 0, "a file that is not a CPU-Z report is refused");
+            check(Refusal(CpuzReport(pc, "OTHER-KIT-9999", Xmp), pc).Contains("does not have"), "a report about other memory is refused");
+            check(Refusal(good.Replace(pc.Cpu.Specification, "Some Other CPU 9000"), pc).Contains("another processor"), "a report from another PC is refused");
+            check(Refusal("CPU-Z TXT Report\n\nMemory SPD" + Ruler, pc).Contains("no memory timings"), "a report without timings says how to get them");
+
+            HardwareHistory.FileOverride = Path.Combine(sandbox, "timings.json");
+            try
+            {
+                HardwareHistory.Update(pc);
+                HardwareHistory.SetTimings(t);
+                string saved = File.ReadAllText(HardwareHistory.FileOverride);
+                HardwareHistory.Update(HardwareInfo.Sample());
+                HardwareInfo again = HardwareInfo.Sample(); again.UseTimings(HardwareHistory.Load().Timings);
+                check(again.Memory.Timings != null && again.Memory.Timings.Cl == 40 && !saved.Contains("SAMPLE-SERIAL"), "imported timings are remembered, without the serial number");
+                HardwareInfo up = HardwareInfo.Sample();
+                up.Memory.Modules.Find(delegate(MemoryModule x) { return !x.Empty; }).Serial = "NEW-MODULE";
+                up.UseTimings(HardwareHistory.Load().Timings);
+                check(up.Memory.Timings == null && up.Memory.TimingsOutdated && !up.FullText(true).Contains("CAS latency"), "after a memory swap the old timings are hidden, not shown for the new module");
+                HardwareInfo bios = HardwareInfo.Sample(); bios.Board.BiosVersion = "9999"; bios.UseTimings(t);
+                check(bios.Memory.TimingsOutdated, "a BIOS update hides them too");
+                check(HardwareHistory.SetTimings(null).Timings == null && HardwareHistory.Load().Timings == null && HardwareHistory.Load().Parts.Count > 0, "removing them leaves the rest of the record alone");
+                HardwareHistory bad = HardwareHistory.FromJson("{\"Parts\":[],\"Changes\":[],\"Timings\":{\"For\":\"x\",\"Modules\":[null,{\"Profiles\":[null]}]}}");
+                check(bad != null && bad.Timings != null && bad.Timings.Modules.Count == 1 && bad.Timings.Modules[0].Profiles.Count == 0, "a damaged copy is repaired or dropped");
+            }
+            finally { HardwareHistory.FileOverride = null; }
+
+            Random r = new Random(7); int odd = 0;
+            for (int i = 0; i < 400; i++)
+            {
+                StringBuilder sb = new StringBuilder(good);
+                for (int k = 0; k < 40; k++) { int at = 20 + r.Next(sb.Length - 20); if (r.Next(2) == 0) sb[at] = (char)r.Next(1, 256); else sb.Remove(at, Math.Min(r.Next(1, 30), sb.Length - at)); }
+                try { pc.UseTimings(MemoryTimings.Parse(sb.ToString(), pc)); pc.FullText(false); pc.Advice(); }
+                catch (InvalidDataException) { }
+                catch { odd++; }
+            }
+            check(odd == 0, "400 damaged reports: each is read or refused, none crashes");
+        }
+
         // ------------------------------------------------------------------ graphics card sheet
         public static void GraphicsSheet(Action<bool, string> check)
         {

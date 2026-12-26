@@ -471,10 +471,65 @@ namespace TuneForge.App.Pages
             Hw.At(g, live, 2);
             StackPanel page = Hw.Stack(Hw.Card(Hw.Stack(Hw.Text(h.MemoryTitle, "H2", 18), Hw.Gap(Hw.Text(h.MemoryLine, "Dim"), 0, 2, 0, 14), g)));
             Add(page, AdviceFor("memory"));
+            if (h.Memory.TimingsOutdated) Add(page, TimingsCard());      // needs attention, so it comes before the specs
             Add(page, Sheet(h.MemorySections()));
-            Add(page, Hw.Text("Timings (CL, tRCD) and XMP profiles are stored on the modules and can only be read with a kernel driver, which TuneForge does not install. Search for the part number to find them.", "Dim", 12));
+            if (!h.Memory.TimingsOutdated) Add(page, TimingsCard());
             _live = delegate(SensorSample s) { used.Set((s.MemoryTotal - s.MemoryAvailable) / 1073741824.0); free.Set(s.MemoryAvailable / 1073741824.0); };
             return page;
+        }
+
+        /// <summary>Where the timings come from, and the way to bring them in. The values themselves stand in the sheet above.</summary>
+        FrameworkElement TimingsCard()
+        {
+            MemoryInfo m = _info.Memory;
+            bool have = m.Timings != null;
+            string title = have ? "Timings come from CPU-Z" : m.TimingsOutdated ? "The imported timings no longer fit" : "Add timings and XMP profiles";
+            string text = have
+                ? "From the report saved on " + m.Timings.When.ToString("d MMMM yyyy", CultureInfo.InvariantCulture) + ". They stay until the memory, its speed or the BIOS changes. After changing timings by hand in the BIOS, import a new report."
+                : (m.TimingsOutdated ? "The memory, its speed or the BIOS changed after the import, so the old values are hidden. " : "They can only be read with a kernel driver, which TuneForge does not install. The free program CPU-Z reads them. ")
+                    + "In CPU-Z, open Tools and choose Save Report (.TXT), then import that file here.";
+            StackPanel words = Hw.Stack(Hw.Text(title, "H2"), Hw.Gap(Hw.Text(text.Replace("CPU-Z", "CPU\u2011Z"), "Dim"), 0, 3));      // a hyphen that does not break the line
+            words.VerticalAlignment = VerticalAlignment.Center;
+            StackPanel buttons = new StackPanel(); buttons.Orientation = Orientation.Horizontal; buttons.VerticalAlignment = VerticalAlignment.Center;
+            if (have || m.TimingsOutdated)
+            {
+                Button remove = new Button(); remove.Style = (Style)FindResource("BtnGhost"); remove.Content = "Remove"; remove.Margin = new Thickness(0, 0, 8, 0);
+                AutomationProperties.SetName(remove, "Remove the imported timings");
+                remove.Click += delegate { KeepTimings(null, "Imported timings removed."); };
+                buttons.Children.Add(remove);
+            }
+            Button import = new Button(); import.Style = (Style)FindResource("Btn"); import.Content = "Import CPU-Z report";
+            import.Click += delegate { ImportTimings(); };
+            buttons.Children.Add(import);
+            Grid g = Hw.Columns(Hw.Star, Hw.Px(24), GridLength.Auto);
+            Hw.At(g, words, 0); Hw.At(g, buttons, 2);
+            return Hw.Card(g);
+        }
+
+        async void ImportTimings()
+        {
+            Microsoft.Win32.OpenFileDialog dlg = new Microsoft.Win32.OpenFileDialog();
+            dlg.Title = "Choose the report CPU-Z saved";
+            dlg.Filter = "Text reports (*.txt)|*.txt";
+            dlg.CheckFileExists = true;
+            if (dlg.ShowDialog(Ui.Shell) != true) return;
+            string file = dlg.FileName;
+            HardwareInfo pc = _info;
+            try
+            {
+                MemoryTimings t = await Ui.Bg<MemoryTimings>(delegate { return MemoryTimings.FromReport(file, pc); });
+                if (pc == _info) KeepTimings(t, "Memory timings imported.");
+            }
+            catch (System.IO.InvalidDataException ex) { Ui.Shell.ShowToast(ex.Message); }
+            catch (Exception ex) { Ui.Shell.ShowToast("The report could not be read. " + ex.Message); }
+        }
+
+        void KeepTimings(MemoryTimings t, string done)
+        {
+            _history = HardwareHistory.SetTimings(t);
+            _info.UseTimings(t);
+            Build();
+            Ui.Shell.ShowToast(done);
         }
 
         // ================================================================== graphics

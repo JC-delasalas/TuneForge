@@ -26,6 +26,7 @@ namespace TuneForge.Core.Hardware
         public List<HwPart> Parts = new List<HwPart>();
         public List<HwChange> Changes = new List<HwChange>();
         public List<SpeedResult> Speeds = new List<SpeedResult>();
+        public MemoryTimings Timings;
 
         /// <summary>Set by the self-tests.</summary>
         public static string FileOverride;
@@ -140,6 +141,18 @@ namespace TuneForge.Core.Hardware
             }
         }
 
+        /// <summary>Remembers imported memory timings; null forgets them.</summary>
+        public static HardwareHistory SetTimings(MemoryTimings t)
+        {
+            lock (Gate)
+            {
+                HardwareHistory h = Load();
+                h.Timings = t;
+                h.Save();
+                return h;
+            }
+        }
+
         // ------------------------------------------------------------------ file
         /// <summary>
         /// Reads the record of this mode. Running as administrator for the first time starts from the
@@ -177,6 +190,7 @@ namespace TuneForge.Core.Hardware
                 h.Speeds.RemoveAll(delegate(SpeedResult s) { return s == null || !(s.Single > 0); });
                 foreach (HwChange c in h.Changes) { c.When = c.When.ToLocalTime(); c.Before = c.Before ?? ""; c.After = c.After ?? ""; c.Kind = c.Kind ?? ""; }
                 foreach (SpeedResult s in h.Speeds) s.When = s.When.ToLocalTime();
+                if (h.Timings != null && !h.Timings.Repair()) h.Timings = null;
                 if (h.First != DateTime.MinValue) h.First = h.First.ToLocalTime();
                 h.Last = h.Last.ToLocalTime();
                 return h;
