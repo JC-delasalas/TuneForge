@@ -20,6 +20,15 @@ namespace TuneForge.App
                 return;
             }
 
+            // Started by TuneForge itself, with administrator rights, to install a downloaded update.
+            int apply = Array.IndexOf(e.Args, "--apply-update");
+            if (apply >= 0 && apply + 1 < e.Args.Length)
+            {
+                AppUpdates.ApplyFrom(e.Args[apply + 1]);
+                Shutdown();
+                return;
+            }
+
             DispatcherUnhandledException += OnUnhandled;
 
             string page = null, shot = null;

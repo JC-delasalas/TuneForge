@@ -35,6 +35,7 @@
       <Generator>MSBuild:Compile</Generator>
     </Page>
     <Compile Include="**\*.cs" />
+    <Compile Include="..\Version.cs"><Link>Version.cs</Link></Compile>
     <Resource Include="Assets\app.ico" />
   </ItemGroup>
   <ItemGroup>

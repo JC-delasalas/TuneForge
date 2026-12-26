@@ -74,7 +74,7 @@ official one" problem entirely.
 - **Goals**: one installable local app that cleans junk and caches, runs system health checks, manages
   startup items, uninstalls programs with leftover cleanup, updates software and finds driver updates.
 - **Non-goals**: registry cleaner, RAM/internet boosters, service tweaks, own defragmenter, antivirus,
-  kernel drivers, telemetry, accounts, network calls other than Windows Update and winget.
+  kernel drivers, telemetry, accounts, network calls other than Windows Update, winget and the check for a new version of TuneForge.
 - **Anti-goals**: scare counts ("1,284 issues found!"), deleting anything the user did not see first,
   running permanently in the background, anything irreversible without a backup.
 
@@ -156,7 +156,7 @@ environment variables that a program running as the user can set. This affects e
 
 ### 2.4.2 What is and is not verified
 
-Verified without administrator rights: 285 engine self-tests (including the junction-swap,
+Verified without administrator rights: 307 engine self-tests (including the junction-swap,
 redirected-root, stale-scan, damaged-settings and hard-link cases), read-only scans of every module
 against the real system, the Windows Update driver search, the winget listing, every page of the
 interface, and a per-user install, run and uninstall of the installer.
@@ -482,9 +482,35 @@ parts, desktops and a real part swap were checked with made-up data only.
 - **Tools**: drive error check, system report, shutdown timer, power plan, DNS flush, drive optimize, component store cleanup, restore point, weekly
   cleanup schedule, Windows tool shortcuts, action history.
 
-### 2.6 Installer
+### 2.6 Installer and updates
 
-Per-machine install to Program Files by default (an elevated-capable app should not live in a
+**Updating TuneForge itself** (added 2026-12-26). An updater is the part of an app an attacker would
+most like to control, because what it downloads runs as administrator. So:
+
+- Each version is described by `update.json`: version, size, SHA-256 and the list of changes, signed
+  with a 3072-bit RSA key (PSS, SHA-256). The public key and the address are compiled in, not settings,
+  so no other program can point TuneForge somewhere else.
+- Refused: a wrong or missing signature, a file that differs by one bit, a larger file than promised,
+  the same or an older version, another product, a file name with a path in it, an address or a
+  redirect without https, and a network share.
+- For an all-users install the installed `TuneForge.exe` asks for permission. That elevated copy reads
+  the download once, checks it again, and starts setup from an administrator-only folder. A program
+  running as the user cannot swap the file between the check and the start.
+- Setup keeps the old files until the new ones are in place and puts them back if copying fails. A
+  power cut in the middle of copying is not covered; running setup again repairs it.
+- The daily check is off until the user turns it on. It runs only while TuneForge is open, so there is
+  no background service and no scheduled task. Fully silent installs were left out: they would need a
+  permanent administrator task. The request holds nothing about the user or the PC.
+- The whole installer is under 1 MB, so there are no partial patches: every update is the full program.
+
+Verified on a copy of the project with its own key: two releases made with `tools\release.ps1`, the
+first installed for one account, then updated from inside the app (back open as 1.2.0 after 4 seconds,
+files identical to the build), automatic check and download, a damaged download, a missing source, a
+copy that fails halfway (old files identical), and https with redirects against public servers. **Not
+yet verified:** updating the all-users install in Program Files, with the Windows permission prompt,
+and a download from a real published release.
+
+**Installing.** Per-machine install to Program Files by default (an elevated-capable app should not live in a
 user-writable folder), Start Menu shortcut, Add/Remove Programs entry, clean uninstall.
 
 Updating over a copy that is open (added 2026-12-06 after the first real update went wrong):

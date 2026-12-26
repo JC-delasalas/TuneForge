@@ -14,6 +14,7 @@ namespace TuneForge.Setup
     ///   /dir=PATH             install folder
     ///   /desktop              also create a desktop shortcut
     ///   /silent               no window
+    ///   /update               no window, then opens TuneForge again (used by TuneForge to update itself)
     ///   /uninstall            remove TuneForge
     /// </summary>
     static class Program
@@ -48,6 +49,7 @@ namespace TuneForge.Setup
                 if (o.Silent)
                 {
                     Installer.Install(o, delegate(string s) { });
+                    if (o.Update) Installer.LaunchApp(string.IsNullOrEmpty(o.Dir) ? Installer.DefaultDir(o.CurrentUser) : o.Dir);
                     return 0;
                 }
 
@@ -57,7 +59,12 @@ namespace TuneForge.Setup
             }
             catch (Exception ex)
             {
-                if (!o.Silent) MessageBox.Show(ex.Message, "TuneForge Setup", MessageBoxButton.OK, MessageBoxImage.Error);
+                if (o.Update)
+                {
+                    MessageBox.Show("The update could not be installed. Your current version was kept.\n\n" + ex.Message, "TuneForge update", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    Installer.LaunchApp(string.IsNullOrEmpty(o.Dir) ? Installer.DefaultDir(o.CurrentUser) : o.Dir);
+                }
+                else if (!o.Silent) MessageBox.Show(ex.Message, "TuneForge Setup", MessageBoxButton.OK, MessageBoxImage.Error);
                 else if (!Installer.IsElevated) { try { System.IO.File.WriteAllText(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "TuneForgeSetup-error.txt"), ex.ToString()); } catch { } }
                 return 1;
             }

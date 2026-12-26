@@ -28,6 +28,10 @@ namespace TuneForge.Core
         static List<string> _boostApps = new List<string>();
         static List<string> _boostServices;   // null: never chosen, so the defaults apply
         static bool _boostPower = true, _boostReopen, _boostPowerOverridden;
+        // Updates of TuneForge itself. Harmless if tampered with: an update is only ever installed when its signature is right.
+        static bool _autoUpdate;
+        static DateTime _lastUpdateCheck;
+        static string _pendingUpdate = "";
         static bool _loaded;
 
         /// <summary>Set by the self-tests so they never touch the real settings file.</summary>
@@ -58,6 +62,7 @@ namespace TuneForge.Core
                 if (_loaded) return;
                 _excluded = new List<string>();
                 _boostApps = new List<string>(); _boostServices = null; _boostPower = true; _boostReopen = false; _boostPowerOverridden = false;
+                _autoUpdate = false; _lastUpdateCheck = DateTime.MinValue; _pendingUpdate = "";
                 _loadFailed = false;
                 try
                 {
@@ -96,6 +101,10 @@ namespace TuneForge.Core
                             if (d.TryGetValue("boostPower", out v) && v is bool) _boostPower = (bool)v;
                             if (d.TryGetValue("boostReopen", out v) && v is bool) _boostReopen = (bool)v;
                             if (d.TryGetValue("boostPowerOverridden", out v) && v is bool) _boostPowerOverridden = (bool)v;
+                            if (d.TryGetValue("autoUpdate", out v) && v is bool) _autoUpdate = (bool)v;
+                            DateTime t;
+                            if (d.TryGetValue("lastUpdateCheck", out v) && DateTime.TryParse(Convert.ToString(v), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind, out t)) _lastUpdateCheck = t;
+                            if (d.TryGetValue("pendingUpdate", out v)) _pendingUpdate = Convert.ToString(v);
                         }
                     }
                 }
@@ -126,6 +135,9 @@ namespace TuneForge.Core
                 d["boostPower"] = _boostPower;
                 d["boostReopen"] = _boostReopen;
                 d["boostPowerOverridden"] = _boostPowerOverridden;
+                d["autoUpdate"] = _autoUpdate;
+                if (_lastUpdateCheck > DateTime.MinValue) d["lastUpdateCheck"] = _lastUpdateCheck.ToString("o");
+                if (_pendingUpdate.Length > 0) d["pendingUpdate"] = _pendingUpdate;
                 if (!CanChange) return;
                 // Write to a temporary file first so a crash can never leave a half-written settings file.
                 string tmp = FilePath + ".tmp";
@@ -149,6 +161,7 @@ namespace TuneForge.Core
                 try { if (File.Exists(FilePath)) File.Copy(FilePath, FilePath + ".unreadable", true); } catch { }
                 _excluded = new List<string>(); _tempAge = MinTempAgeHours; _largeFileMinMb = 500;
                 _boostApps = new List<string>(); _boostServices = null; _boostPower = true; _boostReopen = false;
+                _autoUpdate = false; _lastUpdateCheck = DateTime.MinValue; _pendingUpdate = "";
                 try { if (File.Exists(FilePath)) File.Delete(FilePath); } catch { }
                 _loadFailed = false;
                 Save();
@@ -221,6 +234,29 @@ namespace TuneForge.Core
         {
             get { Load(); return _largeFileMinMb; }
             set { Load(); if (!CanChange || _loadFailed) return; lock (Gate) { _largeFileMinMb = Clamp(value, 50, 100000); Save(); } }
+        }
+
+        // ---------------- Updates of TuneForge itself ----------------
+
+        /// <summary>Look for a new version once a day and get it ready. Off until the user turns it on.</summary>
+        public static bool AutoUpdate
+        {
+            get { Load(); return _autoUpdate; }
+            set { Load(); if (!CanChange || _loadFailed) return; lock (Gate) { _autoUpdate = value; Save(); } }
+        }
+
+        /// <summary>When the last successful check for a new version was, in UTC. MinValue: never.</summary>
+        public static DateTime LastUpdateCheck
+        {
+            get { Load(); return _lastUpdateCheck; }
+            set { Load(); if (!CanChange || _loadFailed) return; lock (Gate) { _lastUpdateCheck = value; Save(); } }
+        }
+
+        /// <summary>The version whose installer was started, until the next start shows whether it worked. Empty: none.</summary>
+        public static string PendingUpdate
+        {
+            get { Load(); return _pendingUpdate; }
+            set { Load(); if (!CanChange || _loadFailed) return; lock (Gate) { _pendingUpdate = value ?? ""; Save(); } }
         }
 
         // ---------------- Boost preferences ----------------

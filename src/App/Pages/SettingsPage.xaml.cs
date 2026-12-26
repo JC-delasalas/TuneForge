@@ -17,13 +17,77 @@ namespace TuneForge.App.Pages
             int age = Settings.TempMinAgeHours;
             if (age >= 720) Age720.IsChecked = true; else if (age >= 168) Age168.IsChecked = true; else if (age >= 72) Age72.IsChecked = true; else Age24.IsChecked = true;
             AboutText.Text = AppInfo.Name + " " + AppInfo.Version + "\n" +
-                             "Built only on components that ship with Windows. No telemetry, no account, no background service.\n" +
+                             "Built only on components that ship with Windows. No telemetry, no account, no background service. Checking for updates sends nothing about you or this PC.\n" +
                              "Settings, history and registry backups are stored in " + AppPaths.UserDataDir +
                              (Elevation.IsElevated ? "\nWhile running as administrator, history and backups go to an administrator-only folder in ProgramData\\TuneForge." : "");
+            AutoSwitch.IsChecked = Settings.AutoUpdate;
+            AutoSwitch.IsEnabled = Updater.Configured && Settings.CanChange;
+            AppUpdates.Changed += ShowUpdate;
+            ShowUpdate();
             _loaded = true;
         }
 
-        public void OnShown() { RefreshList(); UpdateNotice(); }
+        public void OnShown() { RefreshList(); UpdateNotice(); ShowUpdate(); }
+        public void ShowTop() { Scroller.ScrollToTop(); }
+
+        // ---------------- Updates of TuneForge itself ----------------
+        void ShowUpdate()
+        {
+            UpdateInfo u = AppUpdates.Info;
+            bool primary = false, enabled = true, notes = false;
+            string title = "TuneForge " + AppInfo.Version, text, button = "Check for updates";
+            switch (AppUpdates.Phase)
+            {
+                case UpdatePhase.Checking: text = "Looking for a new version…"; enabled = false; break;
+                case UpdatePhase.UpToDate: text = "This is the newest version."; break;
+                case UpdatePhase.Available:
+                    title = "TuneForge " + u.Version + " is available"; primary = notes = true; button = "Download";
+                    text = "Released " + When(u) + ", " + Fmt.Bytes(u.Size) + ". You have version " + AppInfo.Version + ".";
+                    break;
+                case UpdatePhase.Downloading:
+                    title = "TuneForge " + u.Version + " is available"; notes = true; enabled = false; button = "Downloading…";
+                    text = "Downloaded " + (int)(AppUpdates.Progress * 100) + "% of " + Fmt.Bytes(u.Size) + ".";
+                    break;
+                case UpdatePhase.Ready:
+                    title = "TuneForge " + u.Version + " is ready to install"; primary = notes = true; button = "Install and reopen";
+                    text = "Released " + When(u) + ". TuneForge closes, installs it and opens again. Your settings stay.";
+                    break;
+                case UpdatePhase.Failed: text = AppUpdates.Error; button = "Check again"; break;
+                default:
+                    text = Settings.LastUpdateCheck > DateTime.MinValue ? "Last checked " + Settings.LastUpdateCheck.ToLocalTime().ToString("d MMMM yyyy, HH:mm") + "." : "Not checked for updates yet.";
+                    break;
+            }
+            if (!Updater.Configured) { text = "This copy has no update address yet, so it cannot look for new versions."; enabled = false; }
+            UpdateTitle.Text = title;
+            UpdateText.Text = text;
+            UpdateButton.Content = button;
+            UpdateButton.Style = (Style)FindResource(primary ? "BtnPrimary" : "Btn");
+            UpdateButton.IsEnabled = enabled;
+            UpdateProgress.Visibility = AppUpdates.Phase == UpdatePhase.Downloading ? Visibility.Visible : Visibility.Collapsed;
+            UpdateProgress.Value = AppUpdates.Progress;
+            NotesPanel.Visibility = notes && u.Notes.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            NotesList.ItemsSource = notes ? u.Notes : null;
+        }
+
+        static string When(UpdateInfo u)
+        {
+            DateTime d;
+            return DateTime.TryParse(u.Released, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out d) ? d.ToString("d MMMM yyyy") : u.Released;
+        }
+
+        async void OnUpdateClick(object sender, RoutedEventArgs e)
+        {
+            if (AppUpdates.Phase == UpdatePhase.Available) await AppUpdates.Download(false);
+            else if (AppUpdates.Phase == UpdatePhase.Ready) await AppUpdates.Install();
+            else await AppUpdates.Check(false);
+        }
+
+        void OnAutoChanged(object sender, RoutedEventArgs e)
+        {
+            if (!_loaded) return;
+            Settings.AutoUpdate = AutoSwitch.IsChecked == true;
+            if (Settings.AutoUpdate) AppUpdates.CheckIfDue();
+        }
 
         void UpdateNotice()
         {

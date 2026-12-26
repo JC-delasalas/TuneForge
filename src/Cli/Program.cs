@@ -48,6 +48,12 @@ namespace TuneForge.Cli
                     case "emptyfolders": foreach (string d in EmptyFolderFinder.Scan(args.Length > 1 ? args[1] : LargeFileFinder.ProfileRoot, CancellationToken.None, null)) Console.WriteLine(d); return 0;
                     case "shortcuts": foreach (BrokenShortcut b in ShortcutFinder.Scan(CancellationToken.None)) Console.WriteLine(b.Location + "  |  " + b.Name + "  ->  " + b.Target); return 0;
                     case "report": Console.WriteLine(SystemReport.Build(null)); return 0;
+                    case "update-check":
+                        if (!Updater.Configured) { Console.WriteLine("Updates are not set up in this build (tools\\set-up-updates.ps1)."); return 1; }
+                        UpdateInfo u = Updater.Check();
+                        Console.WriteLine("Installed " + AppInfo.Version + ", published " + u.Version + (u.IsNewer ? ": an update is available" : ": nothing newer"));
+                        return 0;
+                    case "verify-release": return VerifyRelease(args[1]);
                     case "wait": Thread.Sleep(1000 * (args.Length > 1 ? int.Parse(args[1]) : 30)); return 0; // a harmless stand-in process for the self-tests
                     case "power": foreach (PowerPlan p in Maintenance.PowerPlans()) Console.WriteLine((p.Active ? "* " : "  ") + p.Name + "  " + p.Guid); return 0;
                     default:
@@ -57,6 +63,7 @@ namespace TuneForge.Cli
                         Console.WriteLine("  drivers | driver-updates | winget | power | boost");
                         Console.WriteLine("  hardware [--live] [--private] | speedtest | stability [seconds]");
                         Console.WriteLine("  duplicates [folder] | emptyfolders [folder] | shortcuts | report");
+                        Console.WriteLine("  update-check | verify-release <folder>");
                         Console.WriteLine("All commands except selftest are read-only.");
                         return 0;
                 }
@@ -66,6 +73,19 @@ namespace TuneForge.Cli
                 Console.Error.WriteLine("ERROR: " + ex);
                 return 1;
             }
+        }
+
+        /// <summary>The last step of tools\release.ps1: reads the finished release the way an installed copy will.</summary>
+        static int VerifyRelease(string folder)
+        {
+            folder = System.IO.Path.GetFullPath(folder);
+            UpdateInfo u = Updater.Check(folder, UpdateSource.PublicKey, CancellationToken.None);
+            string setup = System.IO.Path.Combine(folder, u.File);
+            Updater.VerifyPackage(System.IO.File.ReadAllBytes(setup), u);
+            string inside = System.Diagnostics.FileVersionInfo.GetVersionInfo(setup).FileVersion;
+            if (inside != u.Version + ".0") { Console.WriteLine("The installer is version " + inside + ", but the release says " + u.Version + "."); return 1; }
+            Console.WriteLine("Release " + u.Version + " is signed and complete: " + u.File + ", " + Fmt.Bytes(u.Size));
+            return 0;
         }
 
         static void BoostInfo()

@@ -28,6 +28,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="**\*.cs" />
+    <Compile Include="..\Version.cs"><Link>Version.cs</Link></Compile>
     <EmbeddedResource Include="..\..\build\payload.zip">
       <LogicalName>payload.zip</LogicalName>
     </EmbeddedResource>

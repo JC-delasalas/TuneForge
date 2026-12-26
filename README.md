@@ -10,8 +10,9 @@ Built as a clean replacement for IObit Advanced SystemCare, IObit Uninstaller an
 - **No snake oil.** No registry cleaner, RAM booster or "internet booster". The reasons and
   sources are in [docs/research-and-design.md](docs/research-and-design.md).
 - **No telemetry, no account, no background service.** The only network use is Windows Update
-  and winget, when you ask for them.
-- **Small.** The installer is about 440 KB; the installed app is under 1 MB.
+  and winget, when you ask for them, and the check for a new version of TuneForge, when you press
+  the button or turn on the daily check.
+- **Small.** The installer is about 460 KB; the installed app is under 1 MB.
 
 ## Install
 
@@ -22,7 +23,12 @@ from Settings > Apps > Installed apps.
 Options: `/currentuser` (install for your account only, no admin prompt), `/desktop` (desktop
 shortcut), `/silent`, `/dir=PATH`, `/uninstall`.
 
-To update, run the new `TuneForgeSetup.exe` over the old install. If TuneForge is open, setup asks
+TuneForge can update itself: **Settings > Check for updates**, or the switch **Update automatically**,
+which looks once a day while TuneForge is open and downloads what it finds. You choose when to install,
+and Windows asks for permission. An update that is not signed with this project's key is refused. This
+needs an update address, which is set once (see *Making a new version*).
+
+To update by hand, run the new `TuneForgeSetup.exe` over the old install. If TuneForge is open, setup asks
 it to close first; it never ends it by force, and it changes nothing unless every file can be
 replaced.
 
@@ -71,7 +77,7 @@ These rules are covered by the self-tests (`tfcli.exe selftest`), which run in a
 
 ### What has been tested
 
-- 285 engine self-tests in a sandbox, including the attack cases two security reviews raised and a
+- 307 engine self-tests in a sandbox, including the attack cases two security reviews raised and a
   simulated hardware upgrade on a made-up PC.
 - An administrator walkthrough (27 checks) covering elevated deletion on a Windows folder, the
   all-users startup toggle, restore points, DISM, drive health counters, driver export and a
@@ -145,6 +151,28 @@ src\App     WPF interface
 src\Cli     diagnostics and self-tests
 src\Setup   installer and uninstaller
 ```
+
+## Making a new version
+
+Once, to choose where updates come from and make the signing key:
+
+```powershell
+.\tools\set-up-updates.ps1 -Address https://github.com/<name>/<repository>/releases/latest/download
+```
+
+The address can also be a folder on this PC. With GitHub the repository must be public, because the app
+downloads without signing in. The private key is kept outside the repository, encrypted for your
+Windows account. A copy installed before this step has no address, so install the next one by hand.
+
+For every version after that, write what changed in `CHANGELOG.md`, then:
+
+```powershell
+.\tools\release.ps1 -Version 1.2.0
+```
+
+This sets the version number (it is written in one place, `src\Version.cs`), builds, runs all tests,
+signs the release and checks it the way an installed copy will. The two files to upload are in
+`dist\release`. If any step fails the version number is put back.
 
 ## Administrator walkthrough
 

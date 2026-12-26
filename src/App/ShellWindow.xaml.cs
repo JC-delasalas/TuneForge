@@ -84,6 +84,8 @@ namespace TuneForge.App
             {
                 Navigate(string.IsNullOrEmpty(startPage) ? "dashboard" : startPage);
                 try { if (CurrentPage != "boost" && Boost.Current() != null) ShowToast("A boost is still on. End it on the Boost page when you are done."); } catch { }
+                AppUpdates.Changed += ShowUpdate;
+                AppUpdates.Start();
                 if (_shotPath != null) ScheduleScreenshot();
             };
         }
@@ -151,6 +153,21 @@ namespace TuneForge.App
         {
             NavEntry entry = Nav.SelectedItem as NavEntry;
             if (entry != null) Navigate(entry.Key);
+        }
+
+        // ---------------- Update of TuneForge itself ----------------
+        void ShowUpdate()
+        {
+            bool waiting = AppUpdates.Phase == UpdatePhase.Available || AppUpdates.Phase == UpdatePhase.Ready;
+            if (waiting) UpdateButton.Content = "Update to " + AppUpdates.Info.Version;
+            UpdateButton.Visibility = waiting ? Visibility.Visible : Visibility.Collapsed;
+            VersionText.Visibility = waiting ? Visibility.Collapsed : Visibility.Visible;
+        }
+
+        void OnUpdateClick(object sender, RoutedEventArgs e)
+        {
+            Navigate("settings");
+            ((Pages.SettingsPage)_pages["settings"]).ShowTop();
         }
 
         // ---------------- Elevation ----------------

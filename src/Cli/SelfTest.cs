@@ -43,6 +43,7 @@ namespace TuneForge.Cli
                 Section("Startup toggle (throw-away entry)", StartupToggle, sandbox);
                 Section("History log", HistoryLog, sandbox);
                 Section("Starting our own program again", SelfLaunch, sandbox);
+                Section("Updates of TuneForge itself (throw-away key)", delegate(string s) { UpdateTests.Run(s, Check); }, sandbox);
                 Section("Boost (stand-in app, no real settings changed)", BoostTest, sandbox);
                 Section("Hardware decoders (hand-made data)", delegate { HardwareTests.Decoders(Check); HardwareTests.GraphicsSheet(Check); }, sandbox);
                 Section("Hardware advice and change tracking (made-up PC)", delegate(string s) { HardwareTests.AdviceAndHistory(s, Check); HardwareTests.Timings(s, Check); HardwareTests.Speed(Check); }, sandbox);

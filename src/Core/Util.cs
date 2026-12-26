@@ -15,7 +15,7 @@ namespace TuneForge.Core
     public static class AppInfo
     {
         public const string Name = "TuneForge";
-        public const string Version = "1.0.0";
+        public const string Version = Release.Number;
         public const string Publisher = "TuneForge (personal build)";
     }
 

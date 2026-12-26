@@ -21,7 +21,11 @@
                     </Grid>
                     <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
                         <TextBlock Text="TuneForge" FontFamily="{StaticResource DisplayFont}" FontSize="17" FontWeight="SemiBold"/>
-                        <TextBlock x:Name="VersionText" Style="{StaticResource Label}" Margin="0,1,0,0"/>
+                        <!-- The update link takes the place of the version, in the same height, so the menu below never moves -->
+                        <Grid Height="15" Margin="0,1,0,0">
+                            <TextBlock x:Name="VersionText" Style="{StaticResource Label}"/>
+                            <Button x:Name="UpdateButton" Style="{StaticResource BtnGhost}" FontSize="12" Padding="0" Margin="0,-3" HorizontalAlignment="Left" VerticalAlignment="Center" Visibility="Collapsed" Click="OnUpdateClick"/>
+                        </Grid>
                     </StackPanel>
                 </StackPanel>
 

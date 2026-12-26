@@ -14,7 +14,7 @@ namespace TuneForge.Setup
 {
     public class Options
     {
-        public bool Uninstall, Silent, CurrentUser, DesktopShortcut, NoLaunch;
+        public bool Uninstall, Update, Silent, CurrentUser, DesktopShortcut, NoLaunch;
         public string ShotPath;
         public string Dir;
 
@@ -27,6 +27,7 @@ namespace TuneForge.Setup
                 string l = a.ToLowerInvariant();
                 if (l == "/uninstall") o.Uninstall = true;
                 else if (l == "/silent" || l == "/s") o.Silent = true;
+                else if (l == "/update") { o.Update = true; o.Silent = true; }
                 else if (l == "/currentuser") o.CurrentUser = true;
                 else if (l == "/desktop") o.DesktopShortcut = true;
                 else if (l == "/nolaunch") o.NoLaunch = true;
@@ -40,7 +41,7 @@ namespace TuneForge.Setup
         {
             List<string> p = new List<string>();
             if (Uninstall) p.Add("/uninstall");
-            if (Silent) p.Add("/silent");
+            if (Update) p.Add("/update"); else if (Silent) p.Add("/silent");
             if (CurrentUser) p.Add("/currentuser");
             if (DesktopShortcut) p.Add("/desktop");
             if (NoLaunch) p.Add("/nolaunch");
@@ -52,7 +53,7 @@ namespace TuneForge.Setup
     public static class Installer
     {
         public const string AppName = "TuneForge";
-        public const string Version = "1.0.0";
+        public const string Version = Release.Number;
         public const string Publisher = "TuneForge (personal build)";
         const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\TuneForge";
         const string TaskName = "TuneForge Weekly Cleanup";
@@ -266,6 +267,32 @@ namespace TuneForge.Setup
             return true;
         }
 
+        /// <summary>The files of the version that is there now (about 2 MB), to go back to if copying fails.</summary>
+        static Dictionary<string, byte[]> Remember(string dir)
+        {
+            Dictionary<string, byte[]> files = new Dictionary<string, byte[]>();
+            foreach (string name in PayloadFiles)
+            {
+                string f = Path.Combine(dir, name);
+                files[name] = File.Exists(f) ? File.ReadAllBytes(f) : null;
+            }
+            return files;
+        }
+
+        static void PutBack(string dir, Dictionary<string, byte[]> files)
+        {
+            foreach (KeyValuePair<string, byte[]> f in files)
+            {
+                string target = Path.Combine(dir, f.Key);
+                try
+                {
+                    if (f.Value == null) { File.Delete(target); continue; }
+                    using (FileStream dst = OpenForWrite(target)) dst.Write(f.Value, 0, f.Value.Length);
+                }
+                catch { } // the first error is the one worth reporting
+            }
+        }
+
         // ------------------------------------------------------------------ install
         public static void Install(Options o, Action<string> status)
         {
@@ -279,28 +306,33 @@ namespace TuneForge.Setup
 
             status("Copying files…");
             Directory.CreateDirectory(dir);
+            string uninstaller = Path.Combine(dir, "Uninstall.exe");
             long total = 0;
-            using (Stream s = Assembly.GetExecutingAssembly().GetManifestResourceStream("payload.zip"))
+            Dictionary<string, byte[]> before = Remember(dir);
+            try
             {
-                if (s == null) throw new InvalidOperationException("The installer is incomplete (no payload).");
-                using (ZipArchive zip = new ZipArchive(s, ZipArchiveMode.Read))
+                using (Stream s = Assembly.GetExecutingAssembly().GetManifestResourceStream("payload.zip"))
                 {
-                    foreach (ZipArchiveEntry e in zip.Entries)
+                    if (s == null) throw new InvalidOperationException("The installer is incomplete (no payload).");
+                    using (ZipArchive zip = new ZipArchive(s, ZipArchiveMode.Read))
                     {
-                        if (string.IsNullOrEmpty(e.Name)) continue; // folder entry
-                        string target = Path.GetFullPath(Path.Combine(dir, e.FullName));
-                        if (!target.StartsWith(dir + "\\", StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("Unsafe path in payload.");
-                        Directory.CreateDirectory(Path.GetDirectoryName(target));
-                        using (Stream src = e.Open())
-                        using (FileStream dst = OpenForWrite(target))
-                            src.CopyTo(dst);
-                        total += e.Length;
+                        foreach (ZipArchiveEntry e in zip.Entries)
+                        {
+                            if (string.IsNullOrEmpty(e.Name)) continue; // folder entry
+                            string target = Path.GetFullPath(Path.Combine(dir, e.FullName));
+                            if (!target.StartsWith(dir + "\\", StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("Unsafe path in payload.");
+                            Directory.CreateDirectory(Path.GetDirectoryName(target));
+                            using (Stream src = e.Open())
+                            using (FileStream dst = OpenForWrite(target))
+                                src.CopyTo(dst);
+                            total += e.Length;
+                        }
                     }
                 }
+                File.Copy(SelfPath, uninstaller, true);
+                total += new FileInfo(uninstaller).Length;
             }
-            string uninstaller = Path.Combine(dir, "Uninstall.exe");
-            File.Copy(SelfPath, uninstaller, true);
-            total += new FileInfo(uninstaller).Length;
+            catch (Exception) { PutBack(dir, before); throw; } // a full disk, a scanner holding a file: never leave half of each version
 
             status("Creating shortcuts…");
             string exe = Path.Combine(dir, "TuneForge.exe");
