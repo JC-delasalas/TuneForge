@@ -7,12 +7,12 @@ namespace TuneForge.Core.Hardware
 {
     public class GpuInfo
     {
-        public string Name = "", Vendor = "", BoardMaker = "", ChipName, Architecture, Process, DriverVersion = "", DriverDate = "", DriverModel = "", Bios = "", DirectX = "", PnpId = "";
+        public string Name = "", Vendor = "", BoardMaker = "", ChipName, Architecture, Process, DriverVersion = "", DriverDate = "", DriverModel = "", Bios = "", DirectX = "", PnpId = "", MemoryType = "";
         public int VendorId, DeviceId, SubVendorId, SubSystemId, Revision, Bus = -1, Device, Function;
         public long DedicatedBytes, SharedBytes;
         public bool Integrated, Software;
-        public int Cores, BusWidth, MaxCoreMhz, MaxMemoryMhz;
-        public double PowerLimitWatts;
+        public int Cores, BusWidth, MaxCoreMhz, MaxMemoryMhz, BaseMhz, BoostMhz, Rops, SlowdownCelsius;
+        public double PowerLimitWatts, DefaultPowerWatts;
         public PcieLink Link;
         public uint LuidLow; public int LuidHigh;
 
@@ -81,6 +81,7 @@ namespace TuneForge.Core.Hardware
             list.RemoveAll(delegate(GpuInfo g) { return g.Software; });
             try { ReadDriver(list); } catch { }
             try { Nvml.Fill(list); } catch { }
+            try { Nvapi.Fill(list); } catch { }
             try { Direct3D.Fill(list); } catch { }
             foreach (GpuInfo g in list)
             {
@@ -306,6 +307,8 @@ namespace TuneForge.Core.Hardware
         [DllImport(Dll), DefaultDllImportSearchPaths(Sys)] static extern int nvmlDeviceGetTemperature(IntPtr dev, int sensor, out uint c);
         [DllImport(Dll), DefaultDllImportSearchPaths(Sys)] static extern int nvmlDeviceGetPowerUsage(IntPtr dev, out uint mw);
         [DllImport(Dll), DefaultDllImportSearchPaths(Sys)] static extern int nvmlDeviceGetEnforcedPowerLimit(IntPtr dev, out uint mw);
+        [DllImport(Dll), DefaultDllImportSearchPaths(Sys)] static extern int nvmlDeviceGetPowerManagementDefaultLimit(IntPtr dev, out uint mw);
+        [DllImport(Dll), DefaultDllImportSearchPaths(Sys)] static extern int nvmlDeviceGetTemperatureThreshold(IntPtr dev, int kind, out uint c);
         [DllImport(Dll), DefaultDllImportSearchPaths(Sys)] static extern int nvmlDeviceGetFanSpeed(IntPtr dev, out uint percent);
         [DllImport(Dll), DefaultDllImportSearchPaths(Sys)] static extern int nvmlDeviceGetMemoryInfo(IntPtr dev, out Mem m);
         [DllImport(Dll), DefaultDllImportSearchPaths(Sys)] static extern int nvmlDeviceGetUtilizationRates(IntPtr dev, out Util u);
@@ -364,6 +367,8 @@ namespace TuneForge.Core.Hardware
                 if (nvmlDeviceGetMaxClockInfo(dev, 0, out v) == 0) g.MaxCoreMhz = (int)v;
                 if (nvmlDeviceGetMaxClockInfo(dev, 2, out v) == 0) g.MaxMemoryMhz = (int)v;
                 if (nvmlDeviceGetEnforcedPowerLimit(dev, out v) == 0) g.PowerLimitWatts = v / 1000.0;
+                if (nvmlDeviceGetPowerManagementDefaultLimit(dev, out v) == 0) g.DefaultPowerWatts = v / 1000.0;
+                if (nvmlDeviceGetTemperatureThreshold(dev, 1, out v) == 0 && v > 40 && v < 130) g.SlowdownCelsius = (int)v;
                 Mem m;
                 if (nvmlDeviceGetMemoryInfo(dev, out m) == 0 && m.Total > 0) g.DedicatedBytes = Math.Max(g.DedicatedBytes, (long)m.Total);
                 PcieLink l = new PcieLink();

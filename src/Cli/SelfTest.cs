@@ -44,7 +44,7 @@ namespace TuneForge.Cli
                 Section("History log", HistoryLog, sandbox);
                 Section("Starting our own program again", SelfLaunch, sandbox);
                 Section("Boost (stand-in app, no real settings changed)", BoostTest, sandbox);
-                Section("Hardware decoders (hand-made data)", delegate { HardwareTests.Decoders(Check); }, sandbox);
+                Section("Hardware decoders (hand-made data)", delegate { HardwareTests.Decoders(Check); HardwareTests.GraphicsSheet(Check); }, sandbox);
                 Section("Hardware advice and change tracking (made-up PC)", delegate(string s) { HardwareTests.AdviceAndHistory(s, Check); HardwareTests.Speed(Check); }, sandbox);
                 Section("Hardware of this PC against Windows", delegate { HardwareTests.Live(Check); }, sandbox);
                 Section("Live read-only probes", LiveProbes, sandbox);

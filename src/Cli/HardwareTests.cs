@@ -210,6 +210,26 @@ namespace TuneForge.Cli
             check(SpeedTest.FastCores(mixed) == 3 && SpeedTest.FastCores(HardwareInfo.Sample().Cpu.Topology) == 0, "the one-core test stays on the fast cores, and is left alone when all are alike");
         }
 
+        // ------------------------------------------------------------------ graphics card sheet
+        public static void GraphicsSheet(Action<bool, string> check)
+        {
+            GpuInfo g = new GpuInfo();
+            g.Name = "Test card"; g.VendorId = 0x10DE; g.BaseMhz = 1140; g.BoostMhz = 1605; g.MaxCoreMhz = 3105; g.MemoryType = "GDDR6"; g.PowerLimitWatts = 45; g.DefaultPowerWatts = 35;
+            Dictionary<string, string> f = Lines(g);
+            check(f["Base clock"] == "1,140 MHz" && f["Boost clock"] == "1,605 MHz" && f["Highest clock"] == "3,105 MHz", "a card's base, boost and highest clocks are told apart");
+            check(f["Power limit"] == "45 W now, 35 W by default" && f["Memory type"] == "GDDR6", "a raised power limit shows the default next to it");
+            g.DefaultPowerWatts = 45; g.BaseMhz = 0; g.MemoryType = "";
+            f = Lines(g);
+            check(f["Power limit"] == "45 W" && !f.ContainsKey("Base clock") && !f.ContainsKey("Memory type"), "values a card does not report are left out, not shown as zero");
+        }
+
+        static Dictionary<string, string> Lines(GpuInfo g)
+        {
+            Dictionary<string, string> d = new Dictionary<string, string>();
+            foreach (HwSection s in new HardwareInfo().GraphicsSections(g)) foreach (HwField x in s.Fields) d[x.Label] = x.Value;
+            return d;
+        }
+
         // ------------------------------------------------------------------ this PC
         public static void Live(Action<bool, string> check)
         {

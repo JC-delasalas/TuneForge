@@ -71,7 +71,7 @@ These rules are covered by the self-tests (`tfcli.exe selftest`), which run in a
 
 ### What has been tested
 
-- 267 engine self-tests in a sandbox, including the attack cases two security reviews raised and a
+- 270 engine self-tests in a sandbox, including the attack cases two security reviews raised and a
   simulated hardware upgrade on a made-up PC.
 - An administrator walkthrough (27 checks) covering elevated deletion on a Windows folder, the
   all-users startup toggle, restore points, DISM, drive health counters, driver export and a
@@ -103,7 +103,9 @@ These rules are covered by the self-tests (`tfcli.exe selftest`), which run in a
   Checked on one real PC (this Intel and NVIDIA laptop); AMD processors, AMD and Intel graphics
   cards and desktops were checked with made-up data only. Upgrade
   tracking was run in the app on this PC's real parts against an edited earlier record. Not yet seen:
-  a real part being swapped, or a side-by-side run with CPU-Z.
+  a real part being swapped.
+- Side by side with CPU-Z 2.11.1 on this PC: 31 of 32 values are the same, and the other (screen size)
+  is more exact here. Run `tools\compare-cpuz.ps1 -Report <file>` on a report CPU-Z saved to repeat it.
 - Readability: `tools\ui-audit.ps1` checks the theme's text contrast on every build (WCAG AA, 4.5 to 1),
   and on request that every control on the Hardware page has a name, a keyboard stop and a fair size.
 - The uninstaller has been used for real: the activity history shows three iTop programs removed on

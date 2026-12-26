@@ -157,13 +157,17 @@ namespace TuneForge.Core.Hardware
             id.Add("Architecture", g.Architecture);
             id.Add("Process", g.Process);
             id.Add(g.VendorId == 0x10DE ? "CUDA cores" : "Cores", g.Cores > 0 ? g.Cores.ToString("N0", Inv) : null);
-            id.Add("Highest clock", g.MaxCoreMhz > 0 ? g.MaxCoreMhz.ToString("N0", Inv) + " MHz" : null);
+            id.Add("ROPs", g.Rops > 0 ? g.Rops.ToString() : null, "The units that write finished pixels. More of them helps at high resolutions.");
+            id.Add("Base clock", g.BaseMhz > 0 ? g.BaseMhz.ToString("N0", Inv) + " MHz" : null, "The speed it is rated to keep under full load.");
+            id.Add("Boost clock", g.BoostMhz > 0 ? g.BoostMhz.ToString("N0", Inv) + " MHz" : null, "The speed it is sold with. It often runs above this while cool.");
+            id.Add("Highest clock", g.MaxCoreMhz > 0 ? g.MaxCoreMhz.ToString("N0", Inv) + " MHz" : null, "The top of the card's own clock table. Power and heat keep it below this in practice.");
             id.Add("Card or laptop maker", g.BoardMaker);
             id.Add("Device number", g.VendorId > 0 ? g.VendorId.ToString("X4") + "-" + g.DeviceId.ToString("X4") + ", revision " + g.Revision.ToString("X2") : null);
             l.Add(id);
             HwSection m = new HwSection("Memory and connection");
             m.Add("Own memory", g.DedicatedBytes > 0 ? MemorySize(g.DedicatedBytes) : null, g.Integrated ? "Built-in graphics borrow from the PC's memory; this part is set aside for them." : "Memory on the card. Games run out of this first.");
             m.Add("Shared memory", g.SharedBytes > 0 ? "up to " + MemorySize(g.SharedBytes) : null, "Taken from the PC's memory when needed. Much slower than the card's own.");
+            m.Add("Memory type", g.MemoryType.Length > 0 ? g.MemoryType : null);
             m.Add("Memory bus", g.BusWidth > 0 ? g.BusWidth + "-bit" : null);
             m.Add("Highest memory clock", g.MaxMemoryMhz > 0 ? g.MaxMemoryMhz.ToString("N0", Inv) + " MHz" : null);
             if (g.Link != null)
@@ -171,7 +175,8 @@ namespace TuneForge.Core.Hardware
                 m.Add("Connection now", g.Link.Now, "The card slows its link when idle, so a low number here is normal until something uses it.");
                 m.Add("Connection at best", g.Link.Best);
             }
-            m.Add("Power limit", g.PowerLimitWatts > 0 ? g.PowerLimitWatts.ToString("0", Inv) + " W" : null, "What the driver allows right now. Laptops change it on battery.");
+            m.Add("Power limit", g.PowerLimitWatts > 0 ? g.PowerLimitWatts.ToString("0", Inv) + " W" + (g.DefaultPowerWatts > 0 && Math.Abs(g.DefaultPowerWatts - g.PowerLimitWatts) >= 1 ? " now, " + g.DefaultPowerWatts.ToString("0", Inv) + " W by default" : "") : null, "What the driver allows right now. Laptops change it on battery.");
+            m.Add("Slows down at", g.SlowdownCelsius > 0 ? g.SlowdownCelsius + " °C" : null, "At this temperature the card lowers its own speed to protect itself.");
             l.Add(m);
             HwSection d = new HwSection("Driver");
             d.Add("Driver", g.DriverVersion);

@@ -149,6 +149,8 @@ namespace TuneForge.App.Pages
         }
 
         // ------------------------------------------------------------------ building the open tab
+        string _shown;                                           // the tab or search on screen
+
         void Build()
         {
             StopBurn();                                          // the stability test runs only while its tab is open
@@ -172,6 +174,9 @@ namespace TuneForge.App.Pages
                 default: content = Overview(); sheet = false; break;
             }
             Host.Content = content;
+            string shown = _tab + "/" + find;
+            if (shown != _shown) Scroller.ScrollToTop();         // a new tab starts at its top; reading again keeps the place
+            _shown = shown;
             Options.Visibility = sheet ? Visibility.Visible : Visibility.Collapsed;
             if (_live != null) Sample();
         }
@@ -201,7 +206,6 @@ namespace TuneForge.App.Pages
         {
             if (!IsInitialized) return;
             Build();
-            if (Search.Text.Length > 0) Scroller.ScrollToTop();
         }
 
         /// <summary>The advice that belongs to one tab, shown above its sheet.</summary>
