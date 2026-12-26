@@ -1,7 +1,7 @@
 ﻿# TuneForge
 
 A personal Windows 11 maintenance app: disk cleanup, file tools (large files, duplicates, empty
-folders, broken shortcuts, shredder), system health checks, a game and performance boost, startup
+folders, broken shortcuts, shredder), system health checks, a full hardware spec sheet, a game and performance boost, startup
 manager, uninstaller with leftover cleanup, software updates and driver updates.
 Built as a clean replacement for IObit Advanced SystemCare, IObit Uninstaller and Driver Booster.
 
@@ -11,7 +11,7 @@ Built as a clean replacement for IObit Advanced SystemCare, IObit Uninstaller an
   sources are in [docs/research-and-design.md](docs/research-and-design.md).
 - **No telemetry, no account, no background service.** The only network use is Windows Update
   and winget, when you ask for them.
-- **Small.** The installer is about 340 KB; the installed app is under 1 MB.
+- **Small.** The installer is about 440 KB; the installed app is under 1 MB.
 
 ## Install
 
@@ -39,6 +39,7 @@ driver installs, all-users startup entries) offer to restart the app as administ
 |---|---|
 | Dashboard | Health score from real checks, reclaimable space, startup count, pending updates, live CPU and memory. Read-only. |
 | Boost | For games and heavy apps. Start a boost: Windows' power mode goes to Best performance, the background apps you ticked are closed (politely; one that asks about unsaved work is left open), and optionally a few Windows services are paused. End it and the power mode and services go back. It checks whether Windows really followed the power mode and tells you when it did not. Also Windows' own gaming switches (Game Mode, background recording) and the graphics card each game uses. No memory "cleaner" and no registry tweaks. |
+| Hardware | What is inside this PC, in the spirit of CPU-Z: processor (code name, cores, caches, instruction sets), memory slot by slot, graphics, motherboard and BIOS, drives with health, screens and battery. The overview draws how the parts connect, with live load and clocks. **Worth knowing** points out what holds the PC back (single channel, memory below its rated speed, a narrow graphics slot, a 144 Hz screen at 60 Hz). **What changed** lists parts added, removed or replaced since the last visit, so you can check an upgrade. Search, plain explanations of the terms, a ten-second speed test, a report file. Serial numbers stay hidden until you ask. |
 | Cleaner | Temp files, Windows Update and Delivery Optimization caches, error reports, crash dumps, browser caches (never cookies, history or passwords), app caches, shader caches, developer caches (npm, pnpm, Yarn, pip, NuGet), Recycle Bin. You review sizes first. |
 | File tools | Five tools for your personal files; Windows, programs and app data are never listed. **Large files**: your biggest files. **Duplicates**: exact copies, compared byte for byte; at least one copy always stays. **Empty folders**: folders with no file in them (never hidden ones or .git and the like). **Broken shortcuts**: Desktop and Start menu shortcuts whose target is gone. Those four remove to the Recycle Bin after you tick and confirm. **Shredder**: overwrites a file with random data and deletes it for good, with its limits spelled out. |
 | Health check | Disk space, SMART drive health, memory, uptime, pending restart, Windows Update recency, antivirus, firewall, battery wear, problem devices, crash history, System Restore. Plus DISM and SFC integrity checks and repair. |
@@ -70,7 +71,8 @@ These rules are covered by the self-tests (`tfcli.exe selftest`), which run in a
 
 ### What has been tested
 
-- 211 engine self-tests in a sandbox, including the attack cases two security reviews raised.
+- 262 engine self-tests in a sandbox, including the attack cases two security reviews raised and a
+  simulated hardware upgrade on a made-up PC.
 - An administrator walkthrough (27 checks) covering elevated deletion on a Windows folder, the
   all-users startup toggle, restore points, DISM, drive health counters, driver export and a
   Program Files install and uninstall.
@@ -96,6 +98,10 @@ These rules are covered by the self-tests (`tfcli.exe selftest`), which run in a
   timer set and cancelled, a system report saved. As administrator (2026-12-08): the drive check ran
   to the end (4.7 minutes, no errors found), a throw-away all-users shortcut was removed, and the
   tools refused to touch personal files while elevated. Not yet run: these tools on your real files.
+- The Hardware page, operated the same way: every tab, search, both switches, copy, report and
+  speed test. Values were compared with Windows' own and, for the graphics card, with `nvidia-smi`.
+  Checked on one real PC (this Intel and NVIDIA laptop); AMD processors, AMD and Intel graphics
+  cards and desktops were checked with made-up data only. Not yet seen: a real part being swapped.
 - The uninstaller has been used for real: the activity history shows three iTop programs removed on
   2026-12-06, and they are gone from the installed-programs list.
 - Not yet run: cleaning real system-wide files, installing a driver update and a full driver backup.
@@ -110,6 +116,7 @@ standard mode. Those all involve locations any program could tamper with.
 `tfcli.exe` is installed next to the app for read-only diagnostics:
 
 ```
+tfcli hardware [--live] [--private] | speedtest
 tfcli sysinfo | scan | health | startup | apps [--store] | leftovers <name> | drivers | driver-updates | winget
 tfcli selftest
 ```

@@ -52,6 +52,12 @@ namespace TuneForge.Core
             foreach (DriveUsage d in SystemInfo.Drives())
                 sb.AppendLine(d.Name.PadRight(4) + (string.IsNullOrEmpty(d.Label) ? "" : d.Label + "  ") + Fmt.Bytes(d.Free) + " free of " + Fmt.Bytes(d.Total) + " (" + d.UsedPercent.ToString("0") + "% used)");
 
+            Say(progress, "Reading the hardware…");
+            Hardware.HardwareInfo hw = Hardware.HardwareInfo.Read();
+            Head(sb, "Hardware (without serial numbers)");
+            sb.AppendLine(hw.Summary());
+            sb.AppendLine(hw.FullText(false));
+
             if (health == null)
             {
                 Say(progress, "Running the health checks…");
@@ -93,7 +99,8 @@ namespace TuneForge.Core
         /// or the administrator-only data folder when the app runs as administrator (it never writes
         /// into the user's folders while elevated).
         /// </summary>
-        public static string Save(string text)
+        /// <param name="kind">First words of the file name.</param>
+        public static string Save(string text, string kind = "TuneForge report")
         {
             string dir;
             if (Elevation.IsElevated)
@@ -104,9 +111,9 @@ namespace TuneForge.Core
             }
             else dir = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "TuneForge reports");
             System.IO.Directory.CreateDirectory(dir);
-            string file = System.IO.Path.Combine(dir, "TuneForge report " + DateTime.Now.ToString("yyyy-MM-dd HHmm") + ".txt");
+            string file = System.IO.Path.Combine(dir, kind + " " + DateTime.Now.ToString("yyyy-MM-dd HHmm") + ".txt");
             System.IO.File.WriteAllText(file, text, Encoding.UTF8);
-            History.Add("Tools", "Saved a system report: " + file);
+            History.Add("Tools", "Saved a report: " + file);
             return file;
         }
 

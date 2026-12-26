@@ -1,0 +1,61 @@
+<UserControl x:Class="TuneForge.App.Pages.HardwarePage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition/>
+        </Grid.RowDefinitions>
+
+        <!-- The machine itself is the title: this page is about one particular PC. -->
+        <Grid Margin="30,24,24,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <StackPanel>
+                <TextBlock x:Name="Machine" Text="Hardware" Style="{StaticResource H1}" TextTrimming="CharacterEllipsis"/>
+                <TextBlock x:Name="MachineLine" Text="Reading your hardware…" Style="{StaticResource Dim}" Margin="0,3,0,0"/>
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Top">
+            <TextBox x:Name="Search" Style="{StaticResource Search}" Tag="Find a spec" Width="158" Margin="12,0,4,0" TextChanged="OnSearch"
+                     AutomationProperties.Name="Find a spec"/>
+            <StackPanel x:Name="Actions" Orientation="Horizontal" IsEnabled="False">
+                <Button x:Name="RefreshButton" Style="{StaticResource BtnGhost}" Content="Read again" Click="OnRefresh" ToolTip="Use this after plugging something in"/>
+                <Button x:Name="SaveButton" Style="{StaticResource Btn}" Content="Save report" Margin="8,0,0,0" Click="OnSave" ToolTip="Every specification as a text file"/>
+                <Button x:Name="CopyButton" Style="{StaticResource BtnPrimary}" Content="Copy summary" Margin="8,0,0,0" Click="OnCopy" ToolTip="A short list without serial numbers, ready to paste into a message"/>
+            </StackPanel>
+            </StackPanel>
+        </Grid>
+
+        <WrapPanel x:Name="Tabs" Grid.Row="1" Margin="30,16,20,0">
+            <WrapPanel.Resources>
+                <Style x:Key="Tab" TargetType="RadioButton" BasedOn="{StaticResource Chip}"><Setter Property="Margin" Value="0,0,4,0"/></Style>
+            </WrapPanel.Resources>
+            <RadioButton GroupName="hw" Style="{StaticResource Tab}" Content="Overview" Tag="hardware" Checked="OnTabChecked"/>
+            <RadioButton GroupName="hw" Style="{StaticResource Tab}" Content="Processor" Tag="processor" Checked="OnTabChecked"/>
+            <RadioButton GroupName="hw" Style="{StaticResource Tab}" Content="Memory" Tag="memory" Checked="OnTabChecked"/>
+            <RadioButton GroupName="hw" Style="{StaticResource Tab}" Content="Graphics" Tag="graphics" Checked="OnTabChecked"/>
+            <RadioButton GroupName="hw" Style="{StaticResource Tab}" Content="Motherboard" Tag="board" Checked="OnTabChecked"/>
+            <RadioButton GroupName="hw" Style="{StaticResource Tab}" Content="Storage" Tag="storage" Checked="OnTabChecked"/>
+            <RadioButton GroupName="hw" Style="{StaticResource Tab}" Content="Display" Tag="display" Checked="OnTabChecked"/>
+            <RadioButton x:Name="BatteryTab" GroupName="hw" Style="{StaticResource Tab}" Content="Battery" Tag="battery" Checked="OnTabChecked"/>
+            <RadioButton GroupName="hw" Style="{StaticResource Tab}" Content="Speed test" Tag="speed" Checked="OnTabChecked"/>
+        </WrapPanel>
+
+        <ScrollViewer x:Name="Scroller" Grid.Row="2" VerticalScrollBarVisibility="Auto" Focusable="False">
+            <StackPanel Margin="30,16,24,24">
+                <StackPanel x:Name="Options" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,0,12" Visibility="Collapsed">
+                    <TextBlock Text="Explain terms" Style="{StaticResource Dim}" VerticalAlignment="Center" Margin="0,0,9,0"/>
+                    <CheckBox x:Name="ExplainSwitch" Style="{StaticResource Switch}" Checked="OnOption" Unchecked="OnOption"
+                              AutomationProperties.Name="Explain terms" ToolTip="Adds a plain-language line under each term"/>
+                    <TextBlock Text="Show serial numbers" Style="{StaticResource Dim}" VerticalAlignment="Center" Margin="24,0,9,0"/>
+                    <CheckBox x:Name="PrivateSwitch" Style="{StaticResource Switch}" Checked="OnOption" Unchecked="OnOption"
+                              AutomationProperties.Name="Show serial numbers" ToolTip="Also includes them in a saved report"/>
+                </StackPanel>
+                <ContentControl x:Name="Host" Focusable="False"/>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

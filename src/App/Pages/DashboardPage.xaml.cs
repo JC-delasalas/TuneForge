@@ -201,6 +201,8 @@ namespace TuneForge.App.Pages
             catch { _updates.Value = "?"; _updates.Caption = "Could not check"; }
         }
 
+        void OnAllSpecs(object sender, RoutedEventArgs e) { Ui.Shell.Navigate("overview"); }
+
         void ShowSpecs(SystemSummary s)
         {
             List<KeyValue> kv = new List<KeyValue>();

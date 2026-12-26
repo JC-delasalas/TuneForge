@@ -40,6 +40,9 @@ namespace TuneForge.App
         /// <summary>True when started for an automated screenshot: pages run their main scan on their own.</summary>
         public bool AutoRun { get; private set; }
 
+        /// <summary>Shows a made-up desktop on the Hardware page, to check its layout. Works only for an automated screenshot.</summary>
+        public bool HardwareSample { get; private set; }
+
         public ShellWindow(string[] args, string startPage, string shotPath)
         {
             InitializeComponent();
@@ -47,6 +50,8 @@ namespace TuneForge.App
             AutoRun = shotPath != null;
             for (int i = 0; i < args.Length - 1; i++)
             {
+                if (args[i] == "--hardware-sample" || args[i + 1] == "--hardware-sample") HardwareSample = true;
+                if (args[i] == "--width" && AutoRun) { double w; if (double.TryParse(args[i + 1], out w)) Width = w; }
                 if (args[i] == "--delay") int.TryParse(args[i + 1], out _shotDelay);
                 if (args[i] == "--folder" && System.IO.Directory.Exists(args[i + 1])) StartFolder = System.IO.Path.GetFullPath(args[i + 1]);
             }
@@ -54,6 +59,7 @@ namespace TuneForge.App
             VersionText.Text = "VERSION " + AppInfo.Version;
             Add("dashboard", "Dashboard", "");
             Add("boost", "Boost", "");
+            Add("hardware", "Hardware", "\uE977");
             Add("cleaner", "Cleaner", "");
             Add("large", "File tools","");
             Add("health", "Health check", "");
@@ -98,6 +104,7 @@ namespace TuneForge.App
         {
             // "duplicates", "shredder" and so on are tabs of the File tools page.
             if (Pages.FilesPage.IsTab(key)) { _pendingTab = key; key = "large"; }
+            else if (Pages.HardwarePage.IsTab(key)) { _pendingTab = key; key = "hardware"; }
             NavEntry entry = _nav.Find(delegate(NavEntry n) { return n.Key == key; });
             if (entry == null) entry = _nav[0];
             if (!ReferenceEquals(Nav.SelectedItem, entry)) { Nav.SelectedItem = entry; return; } // SelectionChanged re-enters
@@ -115,6 +122,8 @@ namespace TuneForge.App
             string tab = _pendingTab;
             _pendingTab = null;
             if (files != null && tab != null) { files.Show(tab); return; } // Show also tells the tool it is on screen
+            Pages.HardwarePage hardware = page as Pages.HardwarePage;
+            if (hardware != null && tab != null) hardware.Show(tab);
             IPage ip = page as IPage;
             if (ip != null) ip.OnShown();
         }
@@ -125,6 +134,7 @@ namespace TuneForge.App
             {
                 case "boost": return new Pages.BoostPage();
                 case "cleaner": return new Pages.CleanerPage();
+                case "hardware": return new Pages.HardwarePage();
                 case "health": return new Pages.HealthPage();
                 case "startup": return new Pages.StartupPage();
                 case "apps": return new Pages.UninstallerPage();

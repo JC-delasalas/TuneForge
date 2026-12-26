@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using TuneForge.Core;
+using TuneForge.Core.Hardware;
 
 namespace TuneForge.Cli
 {
@@ -34,6 +35,8 @@ namespace TuneForge.Cli
                     case "repair": return Repair.Run(args.Length > 1 ? args[1] : null);
                     case "makeicon": IconGen.Write(args[1]); Console.WriteLine("icon written: " + args[1]); return 0;
                     case "boost": BoostInfo(); return 0;
+                    case "hardware": Hardware(args); return 0;
+                    case "speedtest": Speed(); return 0;
                     case "duplicates":
                         foreach (DuplicateGroup g in DuplicateFinder.Scan(args.Length > 1 ? args[1] : LargeFileFinder.ProfileRoot, 1024 * 1024, CancellationToken.None, null))
                         {
@@ -51,6 +54,7 @@ namespace TuneForge.Cli
                         Console.WriteLine("  selftest [--with-recycle]   run engine self-tests in a sandbox");
                         Console.WriteLine("  sysinfo | scan | health | startup | apps [--store] | leftovers <name>");
                         Console.WriteLine("  drivers | driver-updates | winget | power | boost");
+                        Console.WriteLine("  hardware [--live] [--private] | speedtest");
                         Console.WriteLine("  duplicates [folder] | emptyfolders [folder] | shortcuts | report");
                         Console.WriteLine("All commands except selftest are read-only.");
                         return 0;
@@ -82,6 +86,35 @@ namespace TuneForge.Cli
             Console.WriteLine("Apps that can be closed: " + apps.Count + ", using " + Fmt.Bytes(total));
             foreach (RunningApp a in apps)
                 Console.WriteLine("  " + Fmt.Bytes(a.MemoryBytes).PadLeft(9) + "  " + a.CpuPercent.ToString("0.0").PadLeft(5) + "%  " + (a.HasWindow ? "window" : "      ") + "  x" + a.Processes.ToString().PadRight(3) + " " + a.Name + "  [" + a.ProcessName + "]" + (a.Note == null ? "" : "  ! " + a.Note.Split('.')[0]));
+        }
+
+        static void Hardware(string[] args)
+        {
+            System.Diagnostics.Stopwatch w = System.Diagnostics.Stopwatch.StartNew();
+            HardwareInfo h = HardwareInfo.Read();
+            Console.WriteLine(h.Summary());
+            Console.WriteLine(h.FullText(Array.IndexOf(args, "--private") >= 0));
+            Console.WriteLine("WORTH KNOWING");
+            foreach (HwAdvice a in h.Advice()) Console.WriteLine("  [" + a.Level + "] " + a.Title + ". " + a.Text);
+            Console.WriteLine();
+            Console.WriteLine("Read in " + w.ElapsedMilliseconds + " ms" + (h.Failed.Count > 0 ? "; could not read: " + string.Join(", ", h.Failed.ToArray()) : ""));
+            if (Array.IndexOf(args, "--live") < 0) return;
+            using (HardwareSensors s = new HardwareSensors(h))
+                for (int i = 0; i < 4; i++)
+                {
+                    Thread.Sleep(1000);
+                    SensorSample x = s.Read(true);
+                    Console.WriteLine("CPU " + x.CpuLoad.ToString("0") + "%  fastest core " + x.CpuMhz.ToString("0") + " MHz  " + x.CpuWatts.ToString("0.0") + " W  board " + x.BoardTemperature.ToString("0") + " C");
+                    foreach (CpuCore c in h.Cpu.Topology.Cores) Console.Write((c.Performance ? "P" : "E") + c.Index + " " + x.CoreMhz(c).ToString("0") + "/" + x.CoreLoad(c).ToString("0") + "%  ");
+                    Console.WriteLine();
+                    for (int g = 0; g < x.Gpus.Count; g++) Console.WriteLine("  " + h.Gpus[g].Name + ": load " + x.Gpus[g].Load.ToString("0") + "%  core " + x.Gpus[g].CoreMhz.ToString("0") + "  mem " + x.Gpus[g].MemoryMhz.ToString("0") + " MHz  " + x.Gpus[g].Temperature.ToString("0") + " C  " + x.Gpus[g].Watts.ToString("0.0") + " W  " + x.Gpus[g].Volts.ToString("0.000") + " V  fan " + x.Gpus[g].FanRpm + "  used " + Fmt.Bytes(x.Gpus[g].UsedBytes));
+                }
+        }
+
+        static void Speed()
+        {
+            SpeedResult r = SpeedTest.Run(HardwareInfo.Read(), delegate(string step, double done) { Console.WriteLine((done * 100).ToString("0").PadLeft(4) + "%  " + step); }, CancellationToken.None);
+            Console.WriteLine("one core " + r.Single.ToString("0") + "   all cores " + r.Multi.ToString("0") + "   ratio " + r.Scaling.ToString("0.0") + "   memory copy " + r.MemoryGBs.ToString("0.0") + " GB/s   latency " + r.LatencyNs.ToString("0.0") + " ns" + "   cores held " + r.HeldMhz.ToString("0") + " MHz, one core reached " + r.SingleMhz.ToString("0") + " MHz, got " + (r.Share * 100).ToString("0") + "% of the processor time" + (r.OnBattery ? "   (on battery)" : ""));
         }
 
         static void SysInfo()

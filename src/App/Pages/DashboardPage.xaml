@@ -73,7 +73,10 @@
                 </Grid.ColumnDefinitions>
                 <Border Style="{StaticResource CardBox}">
                     <StackPanel>
-                        <TextBlock Text="This PC" Style="{StaticResource H2}"/>
+                        <DockPanel LastChildFill="False">
+                            <TextBlock Text="This PC" Style="{StaticResource H2}" VerticalAlignment="Center"/>
+                            <Button DockPanel.Dock="Right" Style="{StaticResource BtnGhost}" Content="All specs" Click="OnAllSpecs" Margin="0,-7,-8,-7" ToolTip="Processor, memory, graphics and more on the Hardware page"/>
+                        </DockPanel>
                         <ItemsControl x:Name="Specs" Margin="0,10,0,0">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>

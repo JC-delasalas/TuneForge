@@ -156,7 +156,7 @@ environment variables that a program running as the user can set. This affects e
 
 ### 2.4.2 What is and is not verified
 
-Verified without administrator rights: 211 engine self-tests (including the junction-swap,
+Verified without administrator rights: 262 engine self-tests (including the junction-swap,
 redirected-root, stale-scan, damaged-settings and hard-link cases), read-only scans of every module
 against the real system, the Windows Update driver search, the winget listing, every page of the
 interface, and a per-user install, run and uninstall of the installer.
@@ -369,11 +369,56 @@ minutes with no errors found.
 
 Not verified: the folder and file pickers, and any removal of real duplicates or folders.
 
+### 2.4.6 Hardware: what it reads and what it cannot
+
+The page answers "what is in this PC, and is the new part working?". Everything comes from sources
+a normal program may read, without administrator rights:
+
+| Part | Source |
+|---|---|
+| Processor identity, instruction sets | the CPUID instruction |
+| Cores and caches | GetLogicalProcessorInformationEx |
+| Memory slots, board, BIOS | the firmware's SMBIOS table, decoded here |
+| Graphics | Windows' graphics interfaces (DXGI, D3DKMT), NVIDIA's driver library where present, PCI Express link state |
+| Drives | the drive's own descriptor, NVMe health page, Windows' storage counters |
+| Screens | the screen's EDID block and the current display mode |
+| Live load, clocks, power | Windows' performance counters |
+
+**Not shown, on purpose.** CPU-Z also shows memory timings (CL and so on), XMP profiles, core
+voltage and the processor's internal temperature. Those need a kernel driver. Drivers of that kind
+have repeatedly been abused by malware, and the rule for this app is no third-party binaries, so it
+goes without. The temperature shown is the board's, and is labelled so.
+
+**Change tracking.** Each visit compares the parts with the last one (`hardware.json` in the data
+folder). It stores names and one-way fingerprints, never serial numbers. A kind of part that could
+not be read is never reported as removed.
+
+**Speed test.** For comparing this PC with itself. The points are not CPU-Z points. The page names a
+cause for a low score only when the test measured it: battery, processor time lost to other
+programs, or clocks. The one-core part runs on the performance cores, and Windows is asked not to
+slow the test because its window is covered.
+
+Mistakes found while testing, and fixed:
+
+- Windows remembers the name of a drive that was replaced. The name now comes from the drive itself.
+- A completely idle thread can come out slightly below zero, and Windows marks it invalid. It was
+  left out, so an idle core showed no value, and Windows' own total was off (14% instead of 26%).
+  It now counts as 0 and the total is averaged here.
+- The first version of the "other programs" figure kept counting after the work had ended and blamed
+  them for 41% on a good run. Each thread now times itself. Checked against known background work:
+  97% of the processor on a quiet PC, 76% with six busy threads next to it.
+
+Verified: 51 self-tests (decoders fed with hand-made and random data, advice, a simulated upgrade,
+readings against Windows' own). On this PC the graphics values match `nvidia-smi`. Five speed tests
+in a row stayed within 2% for all cores and 6% for one core. Only one real PC was available: AMD
+parts, desktops and a real part swap were checked with made-up data only.
+
 ### 2.5 Modules
 
 - **Dashboard**: system summary, live CPU/RAM, health score derived only from real checks, Smart Scan.
 - **Boost**: power mode, closing chosen background apps, optional service pause, all restored on end;
   Windows gaming switches and the graphics card per game.
+- **Hardware**: spec sheet of every part, live block diagram, advice, change tracking, speed test.
 - **Cleaner**: temp files, Windows Update and Delivery Optimization caches, error reports, crash dumps,
   browser caches (Chrome, Edge, Brave, Firefox and others; cache only, never cookies/history/passwords),
   app caches, shader caches, developer caches (npm, pip, NuGet), Recycle Bin.
