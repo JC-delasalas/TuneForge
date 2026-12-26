@@ -37,6 +37,8 @@ Build-Project 'src\App\App.csproj' $binArgs
 
 # 4. Self-tests (sandboxed; they never touch real data).
 if (-not $SkipTests) {
+    & (Join-Path $root 'tools\ui-audit.ps1') | ForEach-Object { Write-Host "  $_" }
+    if ($LASTEXITCODE -ne 0) { throw 'Some text in the theme is too hard to read. See tools\ui-audit.ps1.' }
     Write-Host 'Running engine self-tests ...' -ForegroundColor Cyan
     & (Join-Path $bin 'tfcli.exe') selftest | Select-Object -Last 2 | ForEach-Object { Write-Host "  $_" }
     if ($LASTEXITCODE -ne 0) { throw 'Self-tests failed. Run build\bin\tfcli.exe selftest for details.' }

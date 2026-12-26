@@ -31,7 +31,7 @@ namespace TuneForge.Core.Hardware
         const int Block = 4096;
 
         /// <summary>One round of mixed work: integer hashing, floating point, unpredictable branches and table lookups.</summary>
-        static double Round(uint[] table, ref ulong seed)
+        internal static double Round(uint[] table, ref ulong seed)
         {
             ulong x = seed;
             double a = 1.0, b = 0.5, sum = 0;
@@ -79,7 +79,7 @@ namespace TuneForge.Core.Hardware
             return null;
         }
 
-        static string Clock(double mhz) { return HardwareInfo.Ghz(Math.Round(mhz / 100) * 100); }
+        internal static string Clock(double mhz) { return HardwareInfo.Ghz(Math.Round(mhz / 100) * 100); }
 
         /// <summary>What was measured to hold this result back, most important first; null when nothing was. Names a cause only when the test saw it.</summary>
         public static HwAdvice Explain(SpeedResult now, SpeedResult before, CpuInfo cpu)
@@ -139,7 +139,7 @@ namespace TuneForge.Core.Hardware
         }
 
         /// <summary>Windows may slow a program whose window is covered or minimised; the test asks it not to while it runs. Older Windows ignores this.</summary>
-        static void FullSpeed(bool on)
+        internal static void FullSpeed(bool on)
         {
             try
             {

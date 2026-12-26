@@ -156,7 +156,7 @@ environment variables that a program running as the user can set. This affects e
 
 ### 2.4.2 What is and is not verified
 
-Verified without administrator rights: 262 engine self-tests (including the junction-swap,
+Verified without administrator rights: 267 engine self-tests (including the junction-swap,
 redirected-root, stale-scan, damaged-settings and hard-link cases), read-only scans of every module
 against the real system, the Windows Update driver search, the winget listing, every page of the
 interface, and a per-user install, run and uninstall of the installer.
@@ -398,8 +398,32 @@ cause for a low score only when the test measured it: battery, processor time lo
 programs, or clocks. The one-core part runs on the performance cores, and Windows is asked not to
 slow the test because its window is covered.
 
+**Stability test.** Every core repeats a calculation with a known answer; one wrong answer means a
+fault. It reports clocks at the start and end and the board's temperature, and stops when its tab is
+left. It exercises the processor, not the whole memory.
+
+**Next to CPU-Z.** From CPU-Z's own readme and web page, not from a side-by-side run:
+
+| | CPU-Z | TuneForge |
+|---|---|---|
+| Processor name, code name, package, process, caches, instruction sets | yes | yes |
+| Live clock per core, multiplier | yes | yes |
+| Core voltage | yes | no, needs a driver |
+| Memory type, size, channels, speed, module maker and part number | yes | yes |
+| Memory timings and XMP/EXPO profiles | yes | no, needs a driver. Says when memory runs below its rated speed |
+| Board, chipset, BIOS | yes | yes, plus Secure Boot and TPM |
+| Graphics card | yes | yes, plus live load, temperature and power on NVIDIA |
+| Benchmark | yes, with other processors to compare | yes, against this PC's own history only |
+| Stress test | yes | yes, and it checks the answers |
+| Text report | yes | yes, serial numbers left out unless asked |
+| Drive health, screens, battery | not documented | yes |
+| What changed since last time, advice in plain words | not documented | yes |
+
 Mistakes found while testing, and fixed:
 
+- The faint text colour (2.9 to 4.1 to 1) and white on the main button (2.2 to 1 at one end) were
+  below the readable minimum of 4.5 to 1 across the whole app. The lowest pair is now 4.58, and the
+  build stops if one drops below 4.5.
 - Windows remembers the name of a drive that was replaced. The name now comes from the drive itself.
 - A completely idle thread can come out slightly below zero, and Windows marks it invalid. It was
   left out, so an idle core showed no value, and Windows' own total was off (14% instead of 26%).
@@ -408,7 +432,7 @@ Mistakes found while testing, and fixed:
   them for 41% on a good run. Each thread now times itself. Checked against known background work:
   97% of the processor on a quiet PC, 76% with six busy threads next to it.
 
-Verified: 51 self-tests (decoders fed with hand-made and random data, advice, a simulated upgrade,
+Verified: 56 self-tests (decoders fed with hand-made and random data, advice, a simulated upgrade,
 readings against Windows' own). On this PC the graphics values match `nvidia-smi`. Five speed tests
 in a row stayed within 2% for all cores and 6% for one core. Only one real PC was available: AMD
 parts, desktops and a real part swap were checked with made-up data only.

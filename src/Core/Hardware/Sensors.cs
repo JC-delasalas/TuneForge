@@ -34,8 +34,8 @@ namespace TuneForge.Core.Hardware
         readonly List<GpuInfo> _gpus;
         readonly bool _actual;
 
-        /// <param name="clocksOnly">Only processor load and clocks: quick to read even while every core is busy.</param>
-        public HardwareSensors(HardwareInfo info, bool clocksOnly = false)
+        /// <param name="processorOnly">Leaves the graphics counters out: quick to read even while every core is busy.</param>
+        public HardwareSensors(HardwareInfo info, bool processorOnly = false)
         {
             _gpus = info != null ? info.Gpus : new List<GpuInfo>();
             _pdh.Add("load", @"\Processor Information(*)\% Processor Time");
@@ -45,9 +45,9 @@ namespace TuneForge.Core.Hardware
                 _pdh.Add("base", @"\Processor Information(*)\Processor Frequency");
                 _pdh.Add("perf", @"\Processor Information(*)\% Processor Performance");
             }
-            if (clocksOnly) { _pdh.Collect(); return; }
             _pdh.Add("power", @"\Energy Meter(*)\Power");
             _pdh.Add("zone", @"\Thermal Zone Information(*)\Temperature");
+            if (processorOnly) { _pdh.Collect(); return; }           // the graphics counters are the slow ones
             _pdh.Add("engine", @"\GPU Engine(*)\Utilization Percentage");
             _pdh.Add("vram", @"\GPU Adapter Memory(*)\Dedicated Usage");
             _pdh.Add("shared", @"\GPU Adapter Memory(*)\Shared Usage");

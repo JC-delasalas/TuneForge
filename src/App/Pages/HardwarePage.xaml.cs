@@ -29,14 +29,15 @@ namespace TuneForge.App.Pages
         readonly List<Action> _sheets = new List<Action>();   // redraws the open sheets when a switch changes
         Action<SensorSample> _live;             // updates the values on the open tab
         bool _reading, _sampling, _building, _testing;
-        CancellationTokenSource _test;
+        CancellationTokenSource _test, _burn;   // speed test, stability test
+        StabilityResult _stability;
 
         public HardwarePage()
         {
             InitializeComponent();
             _timer.Interval = TimeSpan.FromSeconds(1);
             _timer.Tick += delegate { Sample(); };
-            IsVisibleChanged += delegate { Watch(); };
+            IsVisibleChanged += delegate { if (!IsVisible) StopBurn(); Watch(); };
             Select("hardware");
             Host.Content = Waiting();
         }
@@ -150,6 +151,7 @@ namespace TuneForge.App.Pages
         // ------------------------------------------------------------------ building the open tab
         void Build()
         {
+            StopBurn();                                          // the stability test runs only while its tab is open
             _live = null;
             _sheets.Clear();
             if (_info == null) return;
@@ -435,18 +437,20 @@ namespace TuneForge.App.Pages
             CoreMap cores = new CoreMap(h.Cpu.Topology, false);
             LiveValue load = new LiveValue("Load", "0", "%", 100, Ui.Res("Accent")), clock = new LiveValue("Fastest core now", "0.00", " GHz", h.Cpu.MaxMhz / 1000.0, Ui.Res("Teal"));
             LiveValue watts = new LiveValue("Processor power", "0.0", " W", 0, Ui.Res("Accent")), temp = new LiveValue("Board temperature", "0", " °C", 100, Ui.Res("Teal"));
+            LiveValue times = new LiveValue("Multiplier now", "0.0", "", h.Cpu.BusMhz > 0 ? h.Cpu.MaxMhz / h.Cpu.BusMhz : 0, Ui.Res("Accent"));
+            times.ToolTip = "The core clock is the bus clock (" + h.Cpu.BusMhz.ToString("0") + " MHz) times this number.";
             temp.ToolTip = "From the board's own sensor near the processor. The sensor inside the processor can only be read with a driver.";
             StackPanel page = Hw.Stack(Hw.Card(Hw.Stack(
                 Hw.Text(h.Cpu.Name, "H2", 18),
                 Hw.Gap(Hw.Text("Each tile is a core. It fills as the core gets busier.", "Dim"), 0, 2, 0, 14),
                 cores,
-                Hw.Gap(Values(load, clock, watts, temp), 0, 20))));
+                Hw.Gap(Values(load, clock, times, watts, temp), 0, 20))));
             Add(page, AdviceFor("processor"));
             Add(page, Sheet(h.ProcessorSections()));
             if (h.Cpu.Instructions.Count > 0)
                 Add(page, Hw.Card(Hw.Stack(Hw.Text("Instructions", "H2"), Hw.Gap(Hw.Text("Extra commands this processor understands. Some programs and games require one, usually AVX2.", "Dim"), 0, 3, 0, 8), Hw.Text(string.Join(", ", h.Cpu.Instructions.ToArray()), "Body", 13))));
             Add(page, Hw.Text("Core voltage and the sensor inside the processor need a kernel driver, as CPU-Z installs. TuneForge does not install one, because such drivers are a known way in for malware.", "Dim", 12));
-            _live = delegate(SensorSample s) { cores.Update(s); load.Set(s.CpuLoad); clock.Set(s.CpuMhz / 1000); watts.Set(s.CpuWatts); temp.Set(s.BoardTemperature); };
+            _live = delegate(SensorSample s) { cores.Update(s); load.Set(s.CpuLoad); clock.Set(s.CpuMhz / 1000); times.Set(h.Cpu.BusMhz > 0 ? s.CpuMhz / h.Cpu.BusMhz : double.NaN); watts.Set(s.CpuWatts); temp.Set(s.BoardTemperature); };
             return page;
         }
 
@@ -599,11 +603,12 @@ namespace TuneForge.App.Pages
                 if (note != null) Add(page, AdviceRow(note));
             }
             Add(page, Hw.Text("Compare this PC with itself: before and after an upgrade, or plugged in and on battery. The points mean nothing next to other programs' scores. One performance core of an Intel Core i5-12450H gets about 1,000 at full speed. Other programs, heat and the power mode all move the result, so close programs and run it twice.", "Dim", 12.5));
+            Add(page, Stability());
             if (_history.Speeds.Count > 1) Add(page, Earlier());
 
             run.Click += async delegate
             {
-                if (_testing) return;
+                if (_testing || _burn != null) return;
                 _testing = true;
                 Watch();                                          // reading sensors would disturb the test
                 run.IsEnabled = false; bar.Visibility = Visibility.Visible;
@@ -623,6 +628,67 @@ namespace TuneForge.App.Pages
                 if (_tab == "speed" && Search.Text.Length == 0) Build();
             };
             return page;
+        }
+
+        void StopBurn() { if (_burn != null) _burn.Cancel(); }
+
+        /// <summary>Every core at full load with answers checked: for a new processor, cooler, or overclock.</summary>
+        FrameworkElement Stability()
+        {
+            Button go = new Button();
+            go.Style = (Style)FindResource("Btn"); go.Content = "Start"; go.VerticalAlignment = VerticalAlignment.Top; go.MinWidth = 84;
+            AutomationProperties.SetName(go, "Start the stability test");
+            WrapPanel lengths = new WrapPanel(); lengths.Margin = new Thickness(0, 0, 12, 0);
+            int minutes = 1;
+            foreach (int m in new int[] { 1, 10, 30 })
+            {
+                int mine = m;
+                RadioButton r = new RadioButton();
+                r.Style = (Style)FindResource("Chip"); r.GroupName = "BurnLength"; r.Content = m == 1 ? "1 minute" : m + " minutes"; r.IsChecked = m == 1;
+                r.Checked += delegate { minutes = mine; };
+                lengths.Children.Add(r);
+            }
+            Grid head = Hw.Columns(Hw.Star, GridLength.Auto, GridLength.Auto);
+            TextBlock line = Hw.Text("Runs every core flat out and checks each answer. Use it after fitting a processor or cooler, or after overclocking. The PC gets warm and the fans get loud.", "Dim");
+            line.MaxWidth = 460; line.HorizontalAlignment = HorizontalAlignment.Left;
+            Hw.At(head, Hw.Stack(Hw.Text("Does it stay stable?", "H2"), Hw.Gap(line, 0, 3)), 0);
+            Hw.At(head, lengths, 1); Hw.At(head, go, 2);
+            StackPanel body = new StackPanel(), card = Hw.Stack(head, body);
+            if (_stability != null) body.Children.Add(Hw.Gap(AdviceRow(StabilityTest.Explain(_stability, _info.Cpu)), 0, 16));
+
+            go.Click += async delegate
+            {
+                if (_burn != null) { StopBurn(); return; }
+                if (_testing) return;
+                CancellationTokenSource mine = _burn = new CancellationTokenSource();
+                go.Content = "Stop"; AutomationProperties.SetName(go, "Stop the stability test"); lengths.IsEnabled = false;
+                int seconds = minutes * 60;
+                ProgressBar bar = new ProgressBar(); bar.Maximum = seconds;
+                TextBlock left = Hw.Text("Starting", "Dim");
+                LiveValue clock = new LiveValue("All cores", "0.00", " GHz", _info.Cpu.MaxMhz / 1000.0, Ui.Res("Teal")), watts = new LiveValue("Processor power", "0.0", " W", 0, Ui.Res("Accent")), temp = new LiveValue("Board temperature", "0", " °C", 100, Ui.Res("Teal"));
+                body.Children.Clear();
+                body.Children.Add(Hw.Gap(bar, 0, 16, 0, 6)); body.Children.Add(left); body.Children.Add(Hw.Gap(Values(clock, watts, temp), 0, 14));
+                try
+                {
+                    _stability = await Ui.Bg<StabilityResult>(delegate
+                    {
+                        return StabilityTest.Run(seconds, delegate(StabilityStatus s)
+                        {
+                            Dispatcher.BeginInvoke(new Action(delegate
+                            {
+                                bar.Value = s.Seconds;
+                                TimeSpan rest = TimeSpan.FromSeconds(Math.Max(0, seconds - s.Seconds));
+                                left.Text = (int)rest.TotalMinutes + ":" + rest.Seconds.ToString("00") + " left, " + s.Checks.ToString("#,0") + " calculations, " + (s.Errors == 0 ? "none wrong" : s.Errors.ToString("#,0") + " wrong");
+                                clock.Set(s.Mhz / 1000); watts.Set(s.Watts); temp.Set(s.Temperature);
+                            }));
+                        }, mine.Token);
+                    });
+                }
+                catch (Exception ex) { Ui.Shell.ShowToast("The stability test could not finish. " + ex.Message); }
+                _burn = null;
+                if (_tab == "speed" && Search.Text.Length == 0) Build();
+            };
+            return Hw.Card(card);
         }
 
         static string When(SpeedResult r) { return "Tested " + r.When.ToString("d MMMM yyyy, HH:mm", CultureInfo.InvariantCulture) + (r.OnBattery ? ", on battery" : ""); }

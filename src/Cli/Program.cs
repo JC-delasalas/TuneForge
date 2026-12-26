@@ -37,6 +37,7 @@ namespace TuneForge.Cli
                     case "boost": BoostInfo(); return 0;
                     case "hardware": Hardware(args); return 0;
                     case "speedtest": Speed(); return 0;
+                    case "stability": return Stability(args.Length > 1 ? int.Parse(args[1]) : 60);
                     case "duplicates":
                         foreach (DuplicateGroup g in DuplicateFinder.Scan(args.Length > 1 ? args[1] : LargeFileFinder.ProfileRoot, 1024 * 1024, CancellationToken.None, null))
                         {
@@ -54,7 +55,7 @@ namespace TuneForge.Cli
                         Console.WriteLine("  selftest [--with-recycle]   run engine self-tests in a sandbox");
                         Console.WriteLine("  sysinfo | scan | health | startup | apps [--store] | leftovers <name>");
                         Console.WriteLine("  drivers | driver-updates | winget | power | boost");
-                        Console.WriteLine("  hardware [--live] [--private] | speedtest");
+                        Console.WriteLine("  hardware [--live] [--private] | speedtest | stability [seconds]");
                         Console.WriteLine("  duplicates [folder] | emptyfolders [folder] | shortcuts | report");
                         Console.WriteLine("All commands except selftest are read-only.");
                         return 0;
@@ -109,6 +110,14 @@ namespace TuneForge.Cli
                     Console.WriteLine();
                     for (int g = 0; g < x.Gpus.Count; g++) Console.WriteLine("  " + h.Gpus[g].Name + ": load " + x.Gpus[g].Load.ToString("0") + "%  core " + x.Gpus[g].CoreMhz.ToString("0") + "  mem " + x.Gpus[g].MemoryMhz.ToString("0") + " MHz  " + x.Gpus[g].Temperature.ToString("0") + " C  " + x.Gpus[g].Watts.ToString("0.0") + " W  " + x.Gpus[g].Volts.ToString("0.000") + " V  fan " + x.Gpus[g].FanRpm + "  used " + Fmt.Bytes(x.Gpus[g].UsedBytes));
                 }
+        }
+
+        static int Stability(int seconds)
+        {
+            StabilityResult r = StabilityTest.Run(seconds, delegate(StabilityStatus s) { Console.WriteLine(s.Seconds.ToString("0").PadLeft(5) + " s  " + s.Mhz.ToString("0") + " MHz  " + s.Watts.ToString("0.0") + " W  board " + s.Temperature.ToString("0") + " C  " + s.Checks + " checks, " + s.Errors + " wrong"); }, CancellationToken.None);
+            HwAdvice a = StabilityTest.Explain(r, HardwareInfo.Read().Cpu);
+            Console.WriteLine(a.Title + ". " + a.Text);
+            return r.Errors > 0 ? 1 : 0;
         }
 
         static void Speed()

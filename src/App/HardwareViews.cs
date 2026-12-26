@@ -295,7 +295,7 @@ namespace TuneForge.App
             g.Children.Add(x.Fill);
             if (_compact)
             {
-                TextBlock n = Hw.Text(name, "Dim", 10, "TextDim");
+                TextBlock n = Hw.Text(name, "Dim", 10, "Text");
                 n.HorizontalAlignment = HorizontalAlignment.Center; n.VerticalAlignment = VerticalAlignment.Center;
                 g.Children.Add(n);
             }

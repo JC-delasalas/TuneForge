@@ -195,6 +195,16 @@ namespace TuneForge.Cli
             now.Share = 0.7; check(SpeedTest.Explain(now, old, cpu).Text.Contains("30%"), "busy programs are named before clocks, with their share");
             now.OnBattery = true; check(SpeedTest.Explain(now, old, cpu).Title.Contains("battery"), "running on battery comes first");
 
+            StabilityResult good = StabilityTest.Run(4, null, CancellationToken.None), bad = StabilityTest.Run(2, null, CancellationToken.None, true);
+            check(good.Errors == 0 && good.Checks > 50 && !good.Stopped && good.LateMhz > 200, "stability test: " + good.Checks + " calculations on every core, none wrong");
+            check(bad.Checks > 0 && bad.Errors == bad.Checks && StabilityTest.Explain(bad, cpu).Level == HealthStatus.Critical, "stability test: a wrong answer is always noticed (" + bad.Errors + " of " + bad.Checks + ")");
+            CancellationTokenSource cut = new CancellationTokenSource(1200);
+            StabilityResult ended = StabilityTest.Run(60, null, cut.Token);
+            check(ended.Stopped && ended.Seconds < 6 && StabilityTest.Explain(ended, cpu).Title.StartsWith("Stopped after"), "stability test: stops when asked");
+            StabilityResult hot = new StabilityResult(); hot.Seconds = 60; hot.EarlyMhz = 4000; hot.LateMhz = 3000;
+            check(StabilityTest.Explain(hot, cpu).Title.Contains("slowed down"), "stability test: slowing down with heat is reported");
+            hot.LateMhz = 1500; check(StabilityTest.Explain(hot, cpu).Level == HealthStatus.Warning, "stability test: falling below the base clock is a warning");
+
             CpuTopology mixed = new CpuTopology();
             for (int i = 0; i < 3; i++) { CpuCore c = new CpuCore(); c.Performance = i < 2; c.Threads.Add(i); mixed.Cores.Add(c); }
             check(SpeedTest.FastCores(mixed) == 3 && SpeedTest.FastCores(HardwareInfo.Sample().Cpu.Topology) == 0, "the one-core test stays on the fast cores, and is left alone when all are alike");
