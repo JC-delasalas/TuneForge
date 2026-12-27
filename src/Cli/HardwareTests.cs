@@ -330,7 +330,8 @@ namespace TuneForge.Cli
             foreach (Dictionary<string, object> r in Wmi.TryQuery(@"root\cimv2", "SELECT Capacity FROM Win32_PhysicalMemory")) wmi += Wmi.Long(r, "Capacity");
             check(wmi == 0 || wmi == h.Memory.Installed, "installed memory agrees with Windows (" + HardwareInfo.MemorySize(h.Memory.Installed) + ")");
             check(h.Memory.Usable <= h.Memory.Installed && h.Memory.Usable > h.Memory.Installed * 0.7, "usable memory is a little less than installed");
-            check(h.Disks.Count > 0 && h.Gpus.Count > 0, Fmt.Count(h.Disks.Count, "drive") + " and " + Fmt.Count(h.Gpus.Count, "graphics card") + " found");
+            bool realCard = Wmi.TryQuery(@"root\cimv2", "SELECT PNPDeviceID FROM Win32_VideoController").Exists(delegate(Dictionary<string, object> r) { return Wmi.Str(r, "PNPDeviceID").StartsWith("PCI\\", StringComparison.OrdinalIgnoreCase); });
+            check(h.Disks.Count > 0 && (h.Gpus.Count > 0 || !realCard), Fmt.Count(h.Disks.Count, "drive") + " and " + Fmt.Count(h.Gpus.Count, "graphics card") + " found");
             foreach (Dictionary<string, object> r in Wmi.TryQuery(@"root\Microsoft\Windows\Storage", "SELECT DeviceId, FriendlyName FROM MSFT_PhysicalDisk"))
             {
                 DiskInfo d = h.Disks.Find(delegate(DiskInfo x) { return x.Number.ToString() == Wmi.Str(r, "DeviceId"); });

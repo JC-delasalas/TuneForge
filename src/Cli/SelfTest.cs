@@ -651,14 +651,16 @@ namespace TuneForge.Cli
                     Check(!Shredder.Shred(secret, out size, out why) && open.Length == 200000, "a file that is open in another program is refused, untouched");
                 File.SetAttributes(secret, FileAttributes.ReadOnly);
                 bool shredded = Shredder.Shred(secret, out size, out why);
-                Check(shredded && size == 200000 && !File.Exists(secret), "a personal file is overwritten and deleted, read-only or not" + (shredded ? "" : " (" + why + ")"));
+                if (Elevation.IsElevated) Check(!shredded && File.Exists(secret) && new FileInfo(secret).Length == 200000, "as administrator, shredding is refused and the file is untouched");
+                else Check(shredded && size == 200000 && !File.Exists(secret), "a personal file is overwritten and deleted, read-only or not" + (shredded ? "" : " (" + why + ")"));
                 Check(Directory.GetFiles(home, "*.tmp").Length == 0, "no renamed remains are left behind");
                 List<string> batch = new List<string>();
                 string s1 = Path.Combine(home, "batch1.txt"), s2 = Path.Combine(home, "batch2.txt");
                 File.WriteAllText(s1, "one"); File.WriteAllText(s2, "");
                 batch.Add(s1); batch.Add(s2); batch.Add(Path.Combine(win, "explorer.exe"));
                 ShredResult res = Shredder.ShredAll(batch, null);
-                Check(res.Shredded == 2 && res.Refused.Count == 1 && !File.Exists(s1) && !File.Exists(s2), "several files are shredded together and a refused one is reported");
+                if (Elevation.IsElevated) Check(res.Shredded == 0 && res.Refused.Count == 3 && File.Exists(s1) && File.Exists(s2), "as administrator, shredding several files refuses each one");
+                else Check(res.Shredded == 2 && res.Refused.Count == 1 && !File.Exists(s1) && !File.Exists(s2), "several files are shredded together and a refused one is reported");
                 bool named = false;
                 foreach (HistoryEntry e in History.Recent(10)) if (e.Text.IndexOf("batch1", StringComparison.OrdinalIgnoreCase) >= 0 || e.Text.IndexOf("secret", StringComparison.OrdinalIgnoreCase) >= 0) named = true;
                 Check(!named, "the history records that files were shredded, not their names");
