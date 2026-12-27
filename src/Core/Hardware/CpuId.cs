@@ -52,22 +52,29 @@ namespace TuneForge.Core.Hardware
 
         static CpuidFn Create()
         {
+            IntPtr p = LoadCode(Code);
+            return p == IntPtr.Zero ? null : (CpuidFn)Marshal.GetDelegateForFunctionPointer(p, typeof(CpuidFn));
+        }
+
+        /// <summary>Puts a few instructions of our own where the processor may run them; zero when this is not an x64 PC or it was refused.</summary>
+        internal static IntPtr LoadCode(byte[] code)
+        {
             try
             {
-                if (IntPtr.Size != 8) return null;
+                if (IntPtr.Size != 8 || code.Length > 4096) return IntPtr.Zero;
                 string arch = Environment.GetEnvironmentVariable("PROCESSOR_ARCHITECTURE") ?? "";
                 string id = Environment.GetEnvironmentVariable("PROCESSOR_IDENTIFIER") ?? "";
-                if (arch.IndexOf("ARM", StringComparison.OrdinalIgnoreCase) >= 0 || id.StartsWith("ARM", StringComparison.OrdinalIgnoreCase)) return null;
+                if (arch.IndexOf("ARM", StringComparison.OrdinalIgnoreCase) >= 0 || id.StartsWith("ARM", StringComparison.OrdinalIgnoreCase)) return IntPtr.Zero;
                 UIntPtr size = new UIntPtr(4096);
                 IntPtr p = VirtualAlloc(IntPtr.Zero, size, 0x3000, 0x04);           // commit, read-write
-                if (p == IntPtr.Zero) return null;
-                Marshal.Copy(Code, 0, p, Code.Length);
+                if (p == IntPtr.Zero) return IntPtr.Zero;
+                Marshal.Copy(code, 0, p, code.Length);
                 uint old;
-                if (!VirtualProtect(p, size, 0x20, out old)) return null;           // execute-read
+                if (!VirtualProtect(p, size, 0x20, out old)) return IntPtr.Zero;           // execute-read
                 FlushInstructionCache(GetCurrentProcess(), p, size);
-                return (CpuidFn)Marshal.GetDelegateForFunctionPointer(p, typeof(CpuidFn));
+                return p;
             }
-            catch { return null; }
+            catch { return IntPtr.Zero; }
         }
 
         public static bool Available { get { return Fn != null; } }

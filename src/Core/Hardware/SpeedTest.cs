@@ -15,6 +15,7 @@ namespace TuneForge.Core.Hardware
         public int Threads;
         public bool OnBattery;
         public double HeldMhz;                       // average clock of all cores while all were working; 0 = not measured
+        public bool TrueClocks;                      // false in results saved before 1.1.1, whose clocks were too high on processors with E-cores
         public double Share;                         // part of the processor time the all-cores test got, 0..1; the rest went to other programs. 0 = not measured
         public double SingleMhz;                     // fastest core during the one-core test; 0 = not measured
         public double Scaling { get { return Single > 0 ? Multi / Single : 0; } }
@@ -162,7 +163,7 @@ namespace TuneForge.Core.Hardware
         static SpeedResult Measure(HardwareInfo info, Action<string, double> progress, CancellationToken ct)
         {
             SpeedResult r = new SpeedResult();
-            r.When = DateTime.Now; r.Threads = Environment.ProcessorCount; r.OnBattery = PowerMode.OnBattery;
+            r.When = DateTime.Now; r.TrueClocks = true; r.Threads = Environment.ProcessorCount; r.OnBattery = PowerMode.OnBattery;
             if (info != null) { r.Cpu = info.Cpu.Name; r.Memory = info.MemoryTitle; }
 
             Say(progress, "One core", 0.02);

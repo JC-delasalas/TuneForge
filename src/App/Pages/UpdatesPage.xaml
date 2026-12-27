@@ -1,6 +1,7 @@
 <UserControl x:Class="TuneForge.App.Pages.UpdatesPage"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:app="clr-namespace:TuneForge.App">
     <Grid Margin="30,24,24,18">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
@@ -21,7 +22,7 @@
         </Grid>
 
         <Grid Grid.Row="1" Margin="0,16,0,10">
-            <CheckBox x:Name="SelectAll" Style="{StaticResource Check}" Content="Select all" Click="OnSelectAllClick" Margin="15,0,0,0"/>
+            <app:PressCheckBox x:Name="SelectAll" Style="{StaticResource Check}" Content="Select all" Click="OnSelectAllClick" Margin="15,0,0,0"/>
             <TextBlock x:Name="StatusLine" Style="{StaticResource Dim}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
         </Grid>
 
@@ -35,7 +36,7 @@
                             <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="110"/>
                         </Grid.ColumnDefinitions>
-                        <CheckBox Style="{StaticResource Check}" IsChecked="{Binding Selected, Mode=TwoWay}" IsEnabled="{Binding CanSelect}"/>
+                        <CheckBox Style="{StaticResource Check}" AutomationProperties.Name="{Binding Name}" IsChecked="{Binding Selected, Mode=TwoWay}" IsEnabled="{Binding CanSelect}"/>
                         <StackPanel Grid.Column="1" Margin="14,0,12,0">
                             <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="13.5" TextTrimming="CharacterEllipsis"/>
                             <TextBlock Text="{Binding Id}" Style="{StaticResource Dim}" FontSize="11.5" Foreground="{StaticResource TextFaint}" Margin="0,2,0,0"/>

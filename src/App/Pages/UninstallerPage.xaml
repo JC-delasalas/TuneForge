@@ -64,7 +64,7 @@
                                 <ColumnDefinition Width="104"/>
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
-                            <CheckBox Style="{StaticResource Check}" IsChecked="{Binding Selected, Mode=TwoWay}" ToolTip="Tick several apps to uninstall them one after another"/>
+                            <CheckBox Style="{StaticResource Check}" AutomationProperties.Name="{Binding Name}" IsChecked="{Binding Selected, Mode=TwoWay}" ToolTip="Tick several apps to uninstall them one after another"/>
                             <StackPanel Grid.Column="1" Margin="14,0,12,0">
                                 <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="13.5" TextTrimming="CharacterEllipsis"/>
                                 <TextBlock Text="{Binding SubLine}" Style="{StaticResource Dim}" FontSize="12" Margin="0,2,0,0" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
@@ -100,7 +100,7 @@
                                 <ColumnDefinition Width="Auto"/>
                                 <ColumnDefinition Width="86"/>
                             </Grid.ColumnDefinitions>
-                            <CheckBox Style="{StaticResource Check}" IsChecked="{Binding Selected, Mode=TwoWay}" IsEnabled="{Binding CanSelect}"/>
+                            <CheckBox Style="{StaticResource Check}" AutomationProperties.Name="{Binding Path}" IsChecked="{Binding Selected, Mode=TwoWay}" IsEnabled="{Binding CanSelect}"/>
                             <StackPanel Grid.Column="1" Margin="14,0,12,0">
                                 <TextBlock Text="{Binding Path}" FontFamily="{StaticResource MonoFont}" FontSize="12.5" TextTrimming="CharacterEllipsis" ToolTip="{Binding Path}"/>
                                 <TextBlock Text="{Binding Reason}" Style="{StaticResource Dim}" FontSize="12" Margin="0,3,0,0"/>

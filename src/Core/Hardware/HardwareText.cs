@@ -89,6 +89,8 @@ namespace TuneForge.Core.Hardware
             k.Add("Processors", t.Packages > 1 ? t.Packages.ToString() : null);
             k.Add("Base clock", Ghz(c.BaseMhz));
             k.Add("Highest clock", Ghz(c.MaxMhz), "What one core may reach for a short time.");
+            k.Add("E-core base clock", c.EfficiencyBaseMhz > 0 ? Ghz(c.EfficiencyBaseMhz) : null, "Measured. Windows itself assumes the P-cores' base clock here and shows E-cores too fast.");
+            k.Add("E-core highest clock", c.EfficiencyMaxMhz > 0 ? Ghz(c.EfficiencyMaxMhz) : null, "From the limit Windows recorded at start-up and the measured base clock.");
             k.Add("Bus clock", c.BusMhz > 0 ? c.BusMhz + " MHz" : null, "Core clock = bus clock × multiplier.");
             k.Add("Highest multiplier", c.BusMhz > 0 && c.MaxMhz > 0 ? "× " + (c.MaxMhz / (double)c.BusMhz).ToString("0.#", Inv) : null);
             k.Add("Virtualization", c.Virtualization == true ? (c.HypervisorRunning ? "On, in use by Windows" : "On") : "Off or not supported", "Needed by WSL, Docker, Android emulators and Windows' Memory integrity. Turned on in the BIOS.");

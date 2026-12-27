@@ -9,12 +9,12 @@
 #   .\tools\ui-press.ps1 -Nav    "Boost"               open a page from the sidebar
 #   .\tools\ui-press.ps1 -SetText PathBox -Value "C:\x"  put text in a box (by its name in the XAML)
 #   .\tools\ui-press.ps1 -Texts  [-Match regex]        list the text on screen
-param([string]$Press, [string]$Toggle, [string]$Select, [string]$Near, [string]$Nav, [string]$SetText, [string]$Value = '', [int]$Scroll = -1, [switch]$Texts, [string]$Match = '.')   # -Scroll 0..100: scroll the page (0 = top, 100 = bottom)
+param([string]$Press, [string]$Toggle, [string]$Select, [string]$Near, [string]$Nav, [string]$SetText, [string]$Value = '', [int]$Scroll = -1, [int]$Id = 0, [switch]$Texts, [string]$Match = '.')   # -Scroll 0..100: scroll the page (0 = top, 100 = bottom); -Id 1234: that process, when several run
 
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 $A = [System.Windows.Automation.AutomationElement]
 $T = [System.Windows.Automation.ControlType]
-$p = Get-Process TuneForge -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 -and $_.Path } | Select-Object -First 1
+$p = Get-Process TuneForge -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 -and $_.Path -and ($Id -eq 0 -or $_.Id -eq $Id) } | Select-Object -First 1
 if (-not $p) { 'TuneForge is not running.'; return }
 $win = $A::FromHandle($p.MainWindowHandle)
 

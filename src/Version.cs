@@ -9,6 +9,6 @@ namespace TuneForge
 {
     static class Release
     {
-        internal const string Number = "1.1.0";
+        internal const string Number = "1.1.1";
     }
 }

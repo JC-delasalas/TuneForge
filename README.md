@@ -14,6 +14,10 @@ Built as a clean replacement for IObit Advanced SystemCare, IObit Uninstaller an
   the button or turn on the daily check.
 - **Small.** The installer is about 460 KB; the installed app is under 1 MB.
 
+![The Hardware page: a map of the memory, processor, graphics card and drives, with live load](docs/hardware.png)
+
+![The Processor tab: every core with its own load and clock, above the full specifications](docs/processor.png)
+
 ## Install
 
 Download `TuneForgeSetup.exe` from [Releases](https://github.com/JC-delasalas/TuneForge/releases/latest),
@@ -78,7 +82,7 @@ These rules are covered by the self-tests (`tfcli.exe selftest`), which run in a
 
 ### What has been tested
 
-- 307 engine self-tests in a sandbox, including the attack cases two security reviews raised and a
+- 308 engine self-tests in a sandbox (GitHub runs them again for every pull request), including the attack cases two security reviews raised and a
   simulated hardware upgrade on a made-up PC.
 - An administrator walkthrough (27 checks) covering elevated deletion on a Windows folder, the
   all-users startup toggle, restore points, DISM, drive health counters, driver export and a
@@ -111,7 +115,7 @@ These rules are covered by the self-tests (`tfcli.exe selftest`), which run in a
   cards and desktops were checked with made-up data only. Upgrade
   tracking was run in the app on this PC's real parts against an edited earlier record. Not yet seen:
   a real part being swapped.
-- Side by side with CPU-Z 2.11.1 on this PC: 31 of 32 values are the same, and the other (screen size)
+- Side by side with CPU-Z 2.11.1 on this PC: 32 of 33 values are the same, and the other (screen size)
   is more exact here. Run `tools\compare-cpuz.ps1 -Report <file>` on a report CPU-Z saved to repeat it.
 - Readability: `tools\ui-audit.ps1` checks the theme's text contrast on every build (WCAG AA, 4.5 to 1),
   and on request that every control on the Hardware page has a name, a keyboard stop and a fair size.

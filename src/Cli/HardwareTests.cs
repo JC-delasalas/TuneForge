@@ -186,6 +186,18 @@ namespace TuneForge.Cli
             l.RemoveAt(2);
             check(SpeedTest.Comparable(l) == null, "nothing is compared when the power source differs");
 
+            double scale; int low, top;
+            CoreClock.Work(2591, 3466, 2000, 220, out scale, out low, out top);
+            check(scale == 0.75 && low == 1500 && top == 3300, "E-core clocks: Windows' figure is corrected, base 1.5 and top 3.3 GHz");
+            CoreClock.Work(2700, 3466, 2000, 220, out scale, out low, out top);
+            check(scale == 0 && top == 0, "E-core clocks: a disturbed measurement is refused");
+            CoreClock.Work(2591, 3466, 0, 0, out scale, out low, out top);
+            check(scale > 0.74 && scale < 0.76 && low == 0 && top == 0, "E-core clocks: without Windows' record only the correction is used");
+            CoreClock.Work(3300, 3310, 1500, 220, out scale, out low, out top);
+            check(scale == 1 && low == 1500 && top == 3300, "E-core clocks: a Windows that gets it right is left alone");
+
+            check(!CoreClock.Agreed(new List<double> { 0.8 }) && !CoreClock.Agreed(new List<double> { 0.8, 0.75 }) && !CoreClock.Agreed(new List<double> { 0.8, 0.75, 0.75 }) && CoreClock.Agreed(new List<double> { 0.8, 0.75, 0.75, 0.75 }) && CoreClock.Agreed(new List<double> { 0.75, 0.75 }), "E-core clocks: one odd measurement is outvoted");
+
             CpuInfo cpu = new CpuInfo(); cpu.BaseMhz = 2000; cpu.MaxMhz = 4400;
             SpeedResult now = new SpeedResult(), old = new SpeedResult(); now.Share = 0.97; now.HeldMhz = 3270; now.SingleMhz = 4300; old.HeldMhz = 3270;
             check(SpeedTest.Explain(now, old, cpu) == null, "a clean speed test gets no excuse");
@@ -330,6 +342,14 @@ namespace TuneForge.Cli
                 SensorSample x = s.Read(false);
                 check(x.ThreadLoad.Count == threads && x.CpuLoad >= 0 && x.CpuLoad <= 100, "live load for all " + threads + " threads");
                 check(x.CpuMhz > 200 && x.CpuMhz < 8000, "live clock is plausible (" + x.CpuMhz.ToString("0") + " MHz)");
+                foreach (bool fast in new bool[] { true, false })
+                {
+                    CpuCore core = h.Cpu.Topology.Cores.Find(delegate(CpuCore c) { return c.Performance == fast && c.Threads[0] < 64; });
+                    if (core == null || !CpuId.Available) continue;
+                    double windows = 0, real = 0, off = 1;
+                    for (int i = 0; i < 4 && off > 0.03; i++) { real = CoreClock.Measure(core.Threads[0], out windows); if (real > 0) off = Math.Abs(windows * CoreClock.Scale(core.Threads[0]) / real - 1); }
+                    check(off <= 0.03, "the shown clock of " + (fast ? "a P" : "an E") + "-core matches its counted clock (" + real.ToString("0") + " MHz, Windows says " + windows.ToString("0") + ")");
+                }
             }
         }
     }

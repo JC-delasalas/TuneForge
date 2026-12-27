@@ -40,8 +40,11 @@ if (-not $SkipTests) {
     & (Join-Path $root 'tools\ui-audit.ps1') | ForEach-Object { Write-Host "  $_" }
     if ($LASTEXITCODE -ne 0) { throw 'Some text in the theme is too hard to read. See tools\ui-audit.ps1.' }
     Write-Host 'Running engine self-tests ...' -ForegroundColor Cyan
-    & (Join-Path $bin 'tfcli.exe') selftest | Select-Object -Last 2 | ForEach-Object { Write-Host "  $_" }
-    if ($LASTEXITCODE -ne 0) { throw 'Self-tests failed. Run build\bin\tfcli.exe selftest for details.' }
+    $results = @(& (Join-Path $bin 'tfcli.exe') selftest)
+    $failed = $LASTEXITCODE -ne 0
+    $results | Where-Object { $_ -match '^  FAIL ' } | ForEach-Object { Write-Host $_ -ForegroundColor Red }
+    $results | Select-Object -Last 1 | ForEach-Object { Write-Host "  $_" }
+    if ($failed) { throw 'Self-tests failed. Run build\bin\tfcli.exe selftest for details.' }
 }
 
 # 5. Installer: zip the app files and embed them in TuneForgeSetup.exe.

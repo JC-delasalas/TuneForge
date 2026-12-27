@@ -156,7 +156,7 @@ environment variables that a program running as the user can set. This affects e
 
 ### 2.4.2 What is and is not verified
 
-Verified without administrator rights: 307 engine self-tests (including the junction-swap,
+Verified without administrator rights: 308 engine self-tests (including the junction-swap,
 redirected-root, stale-scan, damaged-settings and hard-link cases), read-only scans of every module
 against the real system, the Windows Update driver search, the winget listing, every page of the
 interface, and a per-user install, run and uninstall of the installer.
@@ -412,7 +412,7 @@ fault. It reports clocks at the start and end and the board's temperature, and s
 left. It exercises the processor, not the whole memory.
 
 **Next to CPU-Z.** Run side by side on 2026-12-26 on this laptop, against the report CPU-Z 2.11.1
-(MSI edition) saved. `tools\compare-cpuz.ps1` checks 32 values: 31 are the same. The other is the
+(MSI edition) saved. `tools\compare-cpuz.ps1` checks 33 values: 32 are the same. The other is the
 screen size: 15.3 inches there, 15.5 here. The panel reports 34.4 x 19.3 cm, which makes 15.5; 15.3
 is what whole centimetres give.
 
@@ -420,7 +420,8 @@ is what whole centimetres give.
 |---|---|---|
 | Processor name, code name, package, process, caches, instruction sets | yes | yes |
 | Live clock per core, multiplier | yes | yes |
-| Top speed for each number of busy cores, and of the efficient cores | yes | no, only the highest of all |
+| Top speed of the efficient cores | yes | yes |
+| Top speed for each number of busy cores | yes | no, only the highest of all |
 | Core voltage, power limits, temperature inside the processor | yes | no, needs a driver |
 | Memory type, size, channels, speed, module maker and part number | yes | yes |
 | Memory timings, XMP/EXPO profiles, chip maker, week made | yes | after importing a report CPU-Z saved; it cannot read them itself. Points out an unused profile |
@@ -438,6 +439,15 @@ is what whole centimetres give.
 
 Mistakes found while testing, and fixed:
 
+- Live clocks of the efficient cores were a third too high in version 1.1.0. Windows works every core's
+  clock out from the base clock of the fast cores (2.0 GHz here), but the efficient ones have a base of
+  1.5 GHz. The true clock is now measured once per run by timing a chain of additions that depend on
+  each other, which takes one clock each. On this PC: 2,591 MHz measured where Windows said 3,465, and
+  on a fast core 3,193 against 3,172. The measured base times the limit Windows records at start-up
+  (220%) gives a top speed of 3.3 GHz, the same as CPU-Z. If the measurement is disturbed, those cores
+  show no clock instead of a wrong one. Clocks saved by earlier speed tests are no longer compared.
+- The switches on Startup apps and Tools only flipped their picture when a screen reader operated them;
+  the setting stayed as it was. They now do what a click does.
 - Only the top of the graphics card's clock table was shown (3,105 MHz), which reads like its normal
   speed. The comparison with CPU-Z showed it. The base and boost clocks (1,140 and 1,605 MHz) now
   stand next to it, read from the library NVIDIA's driver installs.

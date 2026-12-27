@@ -1,6 +1,7 @@
 <UserControl x:Class="TuneForge.App.Pages.ToolsPage"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:app="clr-namespace:TuneForge.App">
     <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
         <StackPanel Margin="30,24,24,24">
             <TextBlock Text="Tools" Style="{StaticResource H1}"/>
@@ -56,7 +57,7 @@
                             </ItemsControl.ItemsPanel>
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
-                                    <RadioButton GroupName="plans" Style="{StaticResource Chip}" Content="{Binding Name}" IsChecked="{Binding Active, Mode=OneWay}" Margin="0,0,6,6" Click="OnPlanClick"/>
+                                    <app:PressRadioButton GroupName="plans" Style="{StaticResource Chip}" Content="{Binding Name}" IsChecked="{Binding Active, Mode=OneWay}" Margin="0,0,6,6" Click="OnPlanClick"/>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
@@ -66,7 +67,7 @@
                     <StackPanel>
                         <Grid>
                             <TextBlock Text="Weekly automatic cleanup" Style="{StaticResource H2}"/>
-                            <CheckBox x:Name="WeeklySwitch" Style="{StaticResource Switch}" HorizontalAlignment="Right" Click="OnWeeklyClick"/>
+                            <app:PressCheckBox x:Name="WeeklySwitch" AutomationProperties.Name="Weekly automatic cleanup" Style="{StaticResource Switch}" HorizontalAlignment="Right" Click="OnWeeklyClick"/>
                         </Grid>
                         <TextBlock Style="{StaticResource Dim}" FontSize="12" Margin="0,6,0,0"
                                    Text="Every Sunday at 12:00, cleans the default System categories (temp files, error reports, crash dumps). Browser and app caches are never cleaned automatically. Runs as you, without admin rights, and only while you are signed in."/>

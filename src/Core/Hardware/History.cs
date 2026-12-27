@@ -189,7 +189,7 @@ namespace TuneForge.Core.Hardware
                 h.Changes.RemoveAll(delegate(HwChange c) { return c == null || c.Title == null; });
                 h.Speeds.RemoveAll(delegate(SpeedResult s) { return s == null || !(s.Single > 0); });
                 foreach (HwChange c in h.Changes) { c.When = c.When.ToLocalTime(); c.Before = c.Before ?? ""; c.After = c.After ?? ""; c.Kind = c.Kind ?? ""; }
-                foreach (SpeedResult s in h.Speeds) s.When = s.When.ToLocalTime();
+                foreach (SpeedResult s in h.Speeds) { s.When = s.When.ToLocalTime(); if (!s.TrueClocks) s.HeldMhz = 0; }
                 if (h.Timings != null && !h.Timings.Repair()) h.Timings = null;
                 if (h.First != DateTime.MinValue) h.First = h.First.ToLocalTime();
                 h.Last = h.Last.ToLocalTime();

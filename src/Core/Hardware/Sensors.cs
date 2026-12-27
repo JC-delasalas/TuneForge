@@ -68,16 +68,17 @@ namespace TuneForge.Core.Hardware
             double load = 0;
             foreach (double v in s.ThreadLoad.Values) load += v;
             if (s.ThreadLoad.Count > 0) s.CpuLoad = load / s.ThreadLoad.Count;
-            if (_actual) foreach (KeyValuePair<string, double> v in _pdh.Read("mhz")) { int t = Thread(v.Key); if (t >= 0 && v.Value > 0) s.ThreadMhz[t] = v.Value; }
+            if (_actual) foreach (KeyValuePair<string, double> v in _pdh.Read("mhz")) { int t = Thread(v.Key); if (t >= 0 && v.Value > 0) s.ThreadMhz[t] = v.Value * CoreClock.Scale(t); }
             else
             {
                 Dictionary<string, double> perf = _pdh.Read("perf");
                 foreach (KeyValuePair<string, double> v in _pdh.Read("base"))
                 {
                     double p; int t = Thread(v.Key);
-                    if (t >= 0 && perf.TryGetValue(v.Key, out p) && p > 0) s.ThreadMhz[t] = v.Value * p / 100;
+                    if (t >= 0 && perf.TryGetValue(v.Key, out p) && p > 0) s.ThreadMhz[t] = v.Value * p / 100 * CoreClock.Scale(t);
                 }
             }
+            foreach (int t in new List<int>(s.ThreadMhz.Keys)) if (!(s.ThreadMhz[t] > 0)) s.ThreadMhz.Remove(t);      // rather no clock than a wrong one
             foreach (double v in s.ThreadMhz.Values) if (!(v <= s.CpuMhz)) s.CpuMhz = v;       // the fastest core right now
             double watts = 0;
             foreach (KeyValuePair<string, double> v in _pdh.Read("power")) if (v.Key.EndsWith("_PKG", StringComparison.OrdinalIgnoreCase)) watts += v.Value / 1000;

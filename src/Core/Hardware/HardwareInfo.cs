@@ -46,6 +46,7 @@ namespace TuneForge.Core.Hardware
     {
         public string Name = "", Specification = "", Vendor = "", Socket = "", Microcode = "", BasePower = "";
         public int Family, Model, Stepping, BaseMhz, MaxMhz, BusMhz;
+        public int EfficiencyBaseMhz, EfficiencyMaxMhz;     // 0 = all cores alike, or not known
         public uint Signature;
         public CpuGeneration Generation;
         public CpuTopology Topology = new CpuTopology();
@@ -277,6 +278,7 @@ namespace TuneForge.Core.Hardware
             c.Virtualization = c.HypervisorRunning || IsProcessorFeaturePresent(21);
             if (c.BaseMhz == 0)
                 foreach (Dictionary<string, object> r in Wmi.TryQuery(@"root\cimv2", "SELECT MaxClockSpeed FROM Win32_Processor")) c.BaseMhz = (int)Wmi.Long(r, "MaxClockSpeed");
+            CoreClock.Calibrate(c);
             return c;
         }
 

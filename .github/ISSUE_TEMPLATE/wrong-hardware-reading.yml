@@ -1,0 +1,60 @@
+name: Wrong hardware reading
+description: The Hardware page shows a wrong value, or leaves out something your PC has.
+title: "Wrong reading: "
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you. TuneForge has been tried on few real PCs, so reports like this one are how it gets better.
+
+        **Everything here is public.** Saved reports leave serial numbers out as long as "Show serial numbers" is off. Look through yours before you post it.
+  - type: dropdown
+    id: part
+    attributes:
+      label: Which part is wrong?
+      options:
+        - Processor
+        - Memory
+        - Graphics
+        - Motherboard or BIOS
+        - Storage
+        - Display
+        - Battery
+        - Speed or stability test
+        - Something else
+    validations:
+      required: true
+  - type: textarea
+    id: shown
+    attributes:
+      label: What does TuneForge show?
+      placeholder: "E-core highest clock: 4.4 GHz"
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What should it be, and how do you know?
+      description: For example the maker's product page, CPU-Z, Task Manager or the label on the part.
+      placeholder: "3.3 GHz, according to CPU-Z"
+    validations:
+      required: true
+  - type: input
+    id: model
+    attributes:
+      label: PC model, or the main parts if you built it
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: TuneForge version
+      description: Shown under the name at the top left of the window.
+    validations:
+      required: true
+  - type: textarea
+    id: report
+    attributes:
+      label: Saved report
+      description: On the Hardware page, leave "Show serial numbers" off, press "Save report", then paste the text or drop the file here.

@@ -19,6 +19,7 @@ $rows = @(
     @('Microcode', '^\tMicrocode Revision\t+(\S+)', '^    Microcode: +(\S+)', 'text'),
     @('Base power, W', '^\tTDP Limit\t+(\S+)', '^    Base power: +(\S+)', 'number', 0.5),
     @('Highest multiplier', '^\tMax turbo ratio\t+(\d+)', '^    Highest multiplier: +\S (\S+)', 'number', 0),
+    @('E-core highest multiplier', '^\tRatio 1 E-Core\t+(\d+)', '^    E-core highest clock: +(\S+)', 'ghz'),
     @('L1 data cache', '^\tL1 Data cache\t+(.+)$', '^    L1 data: +(.+)$', 'text'),
     @('L1 instruction cache', '^\tL1 Instruction cache\t+(.+)$', '^    L1 instruction: +(.+)$', 'text'),
     @('L2 cache', '^\tL2 cache\t+(.+)$', '^    L2: +(.+)$', 'text'),
@@ -50,6 +51,7 @@ $out = foreach ($r in $rows) {
     if (-not $a -and -not $b) { continue }
     $ok = switch ($r[3]) {
         'number' { $x = Find-Number $a; $y = Find-Number $b; $null -ne $x -and $null -ne $y -and [Math]::Abs($x - $y) -le $r[4] }
+        'ghz' { $x = Find-Number $a; $y = Find-Number $b; $null -ne $x -and $null -ne $y -and [Math]::Abs($x - $y * 10) -lt 0.5 }
         'has' { $x = Get-Plain $a; $y = Get-Plain $b; $x -and $y -and ($x.Contains($y) -or $y.Contains($x)) }
         default { (Get-Plain $a) -and (Get-Plain $a) -eq (Get-Plain $b) }
     }
