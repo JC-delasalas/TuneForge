@@ -16,7 +16,8 @@ Built as a clean replacement for IObit Advanced SystemCare, IObit Uninstaller an
 
 ## Install
 
-Run `dist\TuneForgeSetup.exe`. It installs for all users into `C:\Program Files\TuneForge`
+Download `TuneForgeSetup.exe` from [Releases](https://github.com/JC-delasalas/TuneForge/releases/latest),
+or build it yourself with `.\build.ps1`, which puts it in `dist`. It installs for all users into `C:\Program Files\TuneForge`
 (Windows asks for administrator approval once) and adds a Start Menu shortcut. Remove it any time
 from Settings > Apps > Installed apps.
 
@@ -25,8 +26,8 @@ shortcut), `/silent`, `/dir=PATH`, `/uninstall`.
 
 TuneForge can update itself: **Settings > Check for updates**, or the switch **Update automatically**,
 which looks once a day while TuneForge is open and downloads what it finds. You choose when to install,
-and Windows asks for permission. An update that is not signed with this project's key is refused. This
-needs an update address, which is set once (see *Making a new version*).
+and Windows asks for permission. An update that is not signed with this project's key is refused. Updates
+come from this repository's releases.
 
 To update by hand, run the new `TuneForgeSetup.exe` over the old install. If TuneForge is open, setup asks
 it to close first; it never ends it by force, and it changes nothing unless every file can be
@@ -154,10 +155,10 @@ src\Setup   installer and uninstaller
 
 ## Making a new version
 
-Once, to choose where updates come from and make the signing key:
+Done once for this repository, to choose where updates come from and make the signing key:
 
 ```powershell
-.\tools\set-up-updates.ps1 -Address https://github.com/<name>/<repository>/releases/latest/download
+.\tools\set-up-updates.ps1 -Address https://github.com/JC-delasalas/TuneForge/releases/latest/download
 ```
 
 The address can also be a folder on this PC. With GitHub the repository must be public, because the app
@@ -174,9 +175,25 @@ This sets the version number (it is written in one place, `src\Version.cs`), bui
 signs the release and checks it the way an installed copy will. The two files to upload are in
 `dist\release`. If any step fails the version number is put back.
 
+If you publish your own version, run `set-up-updates.ps1` with your own address first. Otherwise your copies
+will look for updates here, and will refuse any you sign.
+
 ## Administrator walkthrough
 
 `tools\admin-walkthrough.ps1` exercises the features that need administrator rights, once, and prints
 a report (also saved to `build\admin-report.txt`). Windows asks for permission first. It requests one
 restore point; everything else is read-only or uses throw-away files and registry values that the
 test creates and removes. It does not clean real files or install drivers.
+
+## Licence
+
+Copyright (C) 2026 JC-delasalas. TuneForge is free software under the
+[GNU General Public License, version 3](LICENSE). You may use, study, change and share it; if you
+share a changed version, its source must be open under the same licence.
+
+It comes **with no warranty**, as sections 15 to 17 of the licence say. It can delete files and change Windows
+settings, so read what it lists before you confirm, and keep backups.
+
+The name TuneForge and its icon are not covered by the licence. Please give a changed version its own name.
+
+To report a security problem, see [SECURITY.md](SECURITY.md). To contribute, see [CONTRIBUTING.md](CONTRIBUTING.md).
